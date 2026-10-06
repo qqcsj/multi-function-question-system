@@ -87,7 +87,6 @@ async def call_llm(
     temperature:float=0.3
 )->str :
     """
-    调用硅基流动 API（OpenAI 兼容格式）
     模型：DeepSeek-V3.1-Terminus
     """
     if API_KEY== "你的API_KEY填这里":
@@ -215,4 +214,4 @@ async def test_summarize_demo(req: SummarizeRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("demo:app", host="0.0.0.0", port=8000, reload=True)
