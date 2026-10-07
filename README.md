@@ -1,71 +1,78 @@
-# multi-function-question-system
+# 多功能问答互动系统
 
-2026秋季软件工程课程项目：多功能问答互动系统，支持课堂问答、讲座提问与小组讨论。
+2026 秋季软件工程课程项目，支持课堂问答、讲座提问与小组讨论。
 
-## 前端 A：第一阶段交互原型
+## 集成状态
 
-本分支提供课堂模式、讲座模式和基础组件的可运行原型，用于页面展示和交互讨论。当前使用原生 HTML、CSS、JavaScript 和模拟数据，尚未接入 Spring Boot 后端和 Python AI 服务，也不是正式的 React/Vue 工程。
-
-本次只包含原型代码及本 README，不包含 PPT、Word、设计稿或其他课程材料。
-
-### 目录
+本仓库汇总 `feat/frontend-a`、`back-end` 和 `AI` 三个分支。代码合并不代表接口联调完成：当前前端是模拟数据原型，Java 后端提供演示登录及 Hello World，Python AI 服务独立提供测试接口。
 
 ```text
-frontend-a/
-├── index.html   页面入口与导航
-├── style.css    页面样式与响应式布局
-├── app.js       模拟数据与交互逻辑
-└── server.py    本地静态服务器及 /test/hello 演示入口
+frontend-a/      原生 HTML/CSS/JavaScript 交互原型
+backend-java/    Spring Boot 后端
+ai_service/     Python FastAPI AI 服务
 ```
 
-### 运行
+## 1. 前端原型
 
-需要 Python 3 和现代浏览器，无第三方 Python 依赖，不需要 npm install。请在仓库根目录的终端执行：
+在仓库根目录执行（需要 Python 3，无第三方依赖）：
 
 ```powershell
-python ./frontend-a/server.py
+python .\frontend-a\server.py
 ```
 
-Windows 如果使用 Python 启动器，可将 python 改为 py。
+打开 http://127.0.0.1:8765/ 。演示入口为 http://127.0.0.1:8765/test/hello 。端口占用时可追加 `--port 8766`。
 
-- 原型首页：http://127.0.0.1:8765/
-- Hello World：http://127.0.0.1:8765/test/hello
-- 停止服务：终端按 Ctrl+C。
+建议演示：教师隐藏回答 → 切换学生视角提交 → 切回教师公开回答并加分 → 查看加分表 → 讲座提问与点赞。
 
-若 8765 端口已占用：
+数据仅保存在当前页面会话中，刷新重置，不同浏览器和设备不互通。角色切换不代表真实登录或权限控制。小组讨论与管理后台不在前端 A 当前交付范围内。
+
+完整原型说明见 [前端说明](frontend-a/README.md)（其中启动命令以仓库根目录为起点）。
+
+## 2. Java 后端
+
+构建配置要求 JDK 25。先确认 `java -version` 和 `JAVA_HOME` 指向合适的 JDK，再从仓库根目录执行：
 
 ```powershell
-python ./frontend-a/server.py --port 8766
+cd backend-java
+.\gradlew.bat bootRun
 ```
 
-随后访问 http://127.0.0.1:8766/。服务器仅监听本机。server.py 只用于展示原型，不替代团队的 Java 后端或 FastAPI 服务。
+首次运行需要网络下载 Gradle 和 Maven 依赖。
 
-也可以直接用浏览器打开 index.html 查看多数页面交互，但 /test/hello 需要启动服务器。
+- 登录页：http://localhost:8080/login
+- 演示账号：`admin`，密码：`test123`（仅本地演示）
+- 登录后：http://localhost:8080/test/hello
 
-### 可以演示的交互
+当前 Java 代码未实现房间、问答、评分的业务接口，也未调用 Python AI 服务。
 
-- 房间大厅：创建模拟课堂/讲座房间，输入房号加入；初始课堂房号 260108，讲座房号 260208。
-- 教师课堂：发布问题、开放/结束回答、控制回答公开、开启/关闭讨论、切换匿名展示。
-- 学生课堂：提交回答、查看公开回答、发送模拟讨论、体验断线草稿状态。
-- 课堂加分：单条或批量加分、查看统计、导出模拟 CSV。
-- 讲座：提问、点赞/取消点赞、热门/最新排序；主持人标记或恢复问题状态。
-- 基础组件：按钮、卡片、弹窗和状态提示；提供学生窄屏展示参考。
+## 3. Python AI 服务
 
-建议演示顺序：教师隐藏回答 → 切换学生视角提交 → 切回教师公开回答并加分 → 查看加分表 → 讲座提问与点赞。
+另开终端，从仓库根目录执行。建议使用独立虚拟环境：
 
-### 当前边界
+```powershell
+python -m venv .venv-ai
+.\.venv-ai\Scripts\python.exe -m pip install -r .\ai_service\requirements.txt
+cd ai_service
+..\.venv-ai\Scripts\python.exe -m uvicorn demo:app --host 127.0.0.1 --port 8000
+```
 
-所有数据仅存在于当前页面会话中，刷新后重置。不同浏览器或设备之间不会同步。发布新问题会重置本题模拟回答和评分。
+- 接口调试：http://127.0.0.1:8000/docs
+- 健康检查：`GET /test/hello`
+- 敏感词检查：`POST /test/sensitive-check`
+- 观点归纳：`POST /test/summarize-demo`
 
-当前没有真实登录、后端鉴权、数据库持久化、WebSocket/STOMP 实时通信、AI 内容审核或归纳。后端测试账号不能用于此原型登录。角色切换仅用于演示，不代表权限控制已经实现。每题一次回答、每条 1～10 分且只评分一次等是原型规则，正式规则需与团队确认。
+接口请求及返回格式见 [AI 接口约定](ai_service/接口约定.md)。观点归纳需要有效的模型配置及网络；健康检查成功不代表真实模型调用成功。问题合并尚未提供 HTTP 端点。
 
-前端 A 负责课堂、讲座与基础组件；小组讨论、系统管理后台和全站移动适配由前端 B 负责。窄屏参考不代表全站移动适配已完成。
+原 AI 分支配置包含硬编码凭据，应由持有人撤销旧凭据，并在后续改为环境变量或不入库的本地配置；不要继续提交真实密钥。
 
-### 后续协作
+## 验证边界
 
-项目任务中的技术方向为 React/Vue3 前端、Spring Boot 后端、REST + WebSocket/STOMP、Python FastAPI AI 服务。正式前端框架由前端 A/B 统一后建立，当前原型放在 frontend-a 目录，供后续正式开发参考。
+前端资源加载、学生提交、教师查看、加分及隐藏答案已做本地冒烟验证。Java 和 AI 尚未完成启动验证：检查时默认 Java 为 8，Python 环境缺 FastAPI，依赖下载发生网络连接重置。
 
-前端通过 Java 后端访问业务接口，由 Java 后端调用 AI 服务。后续依据实际接口完成登录、房间、问答、评分和讲座联调，不以原型模拟行为代替真实业务验收。
+## 后续开发
 
-本分支为 feat/frontend-a。原型通过 PR 合并到 main；后端和 AI 分支分别通过各自 PR 集成。仅克隆仓库不会自动将不同分支的文件合并在一起。
+合并后仍可正常修改代码。建议从最新 `main` 新建功能分支，完成后再通过 PR 合入 `main`。
 
+目标调用链为：前端 → Java 后端 → Python AI 服务。AI 接口约定中的前端直连示例可用于单独调试；正式集成需要统一 Java API、鉴权及错误处理。
+
+明天若演示阶段性成果，可分别展示各模块；如果要求从页面实际调用 AI，需要另行补齐接口联调，不能以模拟数据代替真实联调结果。
