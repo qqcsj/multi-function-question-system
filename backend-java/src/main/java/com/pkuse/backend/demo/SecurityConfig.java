@@ -15,10 +15,12 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/css/**", "/js/**").permitAll()
+                .requestMatchers("/api/scores", "/api/courses/*/scores", "/api/courses/*/scores/**")
+                .hasRole("TEACHER")
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form
-                .defaultSuccessUrl("/test/hello", true)
+                .defaultSuccessUrl("/backend-b-demo.html", false)
                 .permitAll()
             )
             .logout(logout -> logout
