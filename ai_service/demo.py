@@ -1,7 +1,7 @@
 from fastapi import FastAPI , HTTPException
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
-import requests 
+import requests
 import time
 import json
 import logging
