@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>问间 · 多功能问答互动系统</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand"><span class="logo">问</span> 问间 <small>INTERACT</small></div>
+      <p class="nav-label">互动空间</p>
+      <nav>
+        <button data-view="home">⌂　房间大厅</button
+        ><button data-view="teacher">▦　课堂控制台</button
+        ><button data-view="student">✎　学生课堂</button
+        ><button data-view="lecture">☷　讲座提问</button
+        ><button data-view="host">▤　主持人工作台</button
+        ><button data-view="scores">▥　课堂加分</button
+        ><button data-view="components">◈　基础组件</button>
+      </nav>
+      <div class="side-bottom">
+        <strong>第一阶段交互原型</strong>
+        <p>所有人物、问题和分数均为模拟数据。<br />仅当前页面会话有效，刷新后重置。</p>
+        <a href="/test/hello">查看 Hello World Demo ↗</a>
+      </div>
+    </aside>
+    <div class="shell">
+      <header>
+        <span id="breadcrumb">工作空间 / 房间大厅</span>
+        <div><span class="status">● 本地模拟</span><span class="avatar">A</span> 前端 A</div>
+      </header>
+      <main id="app"></main>
+      <footer>多功能问答互动系统 · UI v1.0 · 待团队评审</footer>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <dialog id="modal">
+      <form id="modal-form">
+        <div class="row">
+          <h2 id="modal-title"></h2>
+          <button type="button" id="close-modal" class="ghost" aria-label="关闭弹窗">✕</button>
+        </div>
+        <div id="modal-body"></div>
+        <div id="modal-error" role="alert"></div>
+        <div class="row end">
+          <button type="button" id="cancel-modal">取消</button
+          ><button class="primary" type="submit">确认</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>
