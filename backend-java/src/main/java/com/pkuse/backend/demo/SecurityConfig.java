@@ -5,6 +5,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 @Configuration
 @EnableWebSecurity
@@ -15,7 +18,8 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/css/**", "/js/**").permitAll()
-                .requestMatchers("/api/scores", "/api/courses/*/scores", "/api/courses/*/scores/**")
+                .requestMatchers("/api/scores", "/api/answers/*/score", "/api/courses/*/scores",
+                    "/api/courses/*/scores/**", "/api/courses", "/api/courses/*/rooms")
                 .hasRole("TEACHER")
                 .anyRequest().authenticated()
             )
@@ -28,5 +32,14 @@ public class SecurityConfig {
                 .permitAll()
             );
         return http.build();
+    }
+
+    @Bean
+    public UserDetailsService demoUsers() {
+        // These accounts are temporary until backend A supplies persisted users and roles.
+        return new InMemoryUserDetailsManager(
+            User.withUsername("admin").password("{noop}test123").roles("TEACHER").build(),
+            User.withUsername("student1").password("{noop}test123").roles("STUDENT").build(),
+            User.withUsername("student2").password("{noop}test123").roles("STUDENT").build());
     }
 }
