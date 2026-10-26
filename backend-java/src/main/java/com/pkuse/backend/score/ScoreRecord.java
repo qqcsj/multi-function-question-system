@@ -40,10 +40,18 @@ public class ScoreRecord {
     @Column(name = "awarded_at", nullable = false)
     private Instant awardedAt;
 
+    @Column(name = "awarded_by", length = 64)
+    private String awardedBy;
+
     protected ScoreRecord() {}
 
     public ScoreRecord(String courseId, String roomId, String questionId, String answerId,
                        String studentId, int points) {
+        this(courseId, roomId, questionId, answerId, studentId, points, null);
+    }
+
+    public ScoreRecord(String courseId, String roomId, String questionId, String answerId,
+                       String studentId, int points, String awardedBy) {
         this.courseId = courseId;
         this.roomId = roomId;
         this.questionId = questionId;
@@ -51,6 +59,7 @@ public class ScoreRecord {
         this.studentId = studentId;
         this.points = points;
         this.awardedAt = Instant.now();
+        this.awardedBy = awardedBy;
     }
 
     public Long getId() { return id; }
@@ -61,4 +70,5 @@ public class ScoreRecord {
     public String getStudentId() { return studentId; }
     public int getPoints() { return points; }
     public Instant getAwardedAt() { return awardedAt; }
+    public String getAwardedBy() { return awardedBy; }
 }
