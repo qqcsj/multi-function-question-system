@@ -48,8 +48,14 @@ LLM_MODEL=
 
 ## 3. 启动
 
+##### 不输出日志
 ```powershell
 conda run -n ai-env python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+##### 输出日志
+```powershell
+conda run --no-capture-output -n ai-env python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --access-log --log-level info
 ```
 
 打开 Swagger：
