@@ -10,27 +10,27 @@
     "denyRead": [
       "\\\\?\\C:\\Users\\XHY21\\.agentix\\agents\\coder-tui\\trash",
       "\\\\?\\C:\\Users\\XHY21\\.agentix\\agents\\default\\trash",
-      "\\\\?\\D:\\SE\\multi-function-question-system\\.dtclaw-srt"
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1\\.dtclaw-srt"
     ],
     "allowRead": [
       "\\\\?\\D:\\",
       "C:\\",
       "D:\\",
-      "\\\\?\\D:\\SE\\multi-function-question-system",
-      "\\\\?\\D:\\SE\\multi-function-question-system\\tmp",
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1",
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1\\tmp",
       "/"
     ],
     "allowWrite": [
       "\\\\?\\D:\\",
       "C:\\",
       "D:\\",
-      "\\\\?\\D:\\SE\\multi-function-question-system",
-      "\\\\?\\D:\\SE\\multi-function-question-system\\tmp"
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1",
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1\\tmp"
     ],
     "denyWrite": [
       "\\\\?\\C:\\Users\\XHY21\\.agentix\\agents\\coder-tui\\trash",
       "\\\\?\\C:\\Users\\XHY21\\.agentix\\agents\\default\\trash",
-      "\\\\?\\D:\\SE\\multi-function-question-system\\.dtclaw-srt",
+      "\\\\?\\D:\\SE\\multi-function-question-system\\ai_service_v1\\.dtclaw-srt",
       "\\\\?\\C:\\Users\\XHY21\\.agentix\\agents\\coder-tui\\skills"
     ],
     "allowGitConfig": false
