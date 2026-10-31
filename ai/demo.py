@@ -155,7 +155,7 @@ SYSTEM_MERGE = """你是一个会议问题整理助手。观众提交了多个�
 @app.get("/test/hello", response_model=HelloResponse)
 async def test_hello():
     return HelloResponse(
-        message="AI 服务运行正常 — 多功能问答互动系统",
+        message="AI 服务运行正常 : 多功能问答互动系统",
         status="ok",
         model=MODEL,
         timestamp=time.time(),
@@ -184,7 +184,7 @@ async def test_sensitive_check(req: SensitiveCheckRequest):
 async def test_summarize_demo(req: SummarizeRequest):
     """
     观点归纳
-    输入问题 + 多条回答 → AI 归纳为核心观点
+    输入问题 + 多条回答 -> AI 归纳为核心观点
     """
     user_prompt = f"教师提问：{req.question}\n\n学生回答：\n" + "\n".join(
         f"{i+1}. {a}" for i, a in enumerate(req.answers)
@@ -203,7 +203,7 @@ async def test_summarize_demo(req: SummarizeRequest):
         if not isinstance(viewpoints, list):
             raise ValueError("不是数组")
     except (json.JSONDecodeError, ValueError):
-        # JSON 解析失败 → 降级返回原文
+        # JSON 解析失败 -> 降级返回原文
         viewpoints = [{"content": raw.strip()[:100], "count": len(req.answers)}]
 
     return SummarizeResponse(viewpoints=viewpoints)

@@ -1,3 +1,7 @@
+# 环境依赖
+```bash
+pip install -r requirements.txt
+```
 # AI 服务接口约定
 
 > 基于当前 `demo.py`，FastAPI + JSON。
