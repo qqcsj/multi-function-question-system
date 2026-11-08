@@ -1,0 +1,40 @@
+/* Team API views share the original classroom shell and design tokens. */
+#workspace .panel { padding: 0; }
+#workspace .panel > h2,
+#workspace .panel > p,
+#workspace .panel > button,
+#workspace .panel > a,
+#workspace .panel > form,
+#workspace .panel > #courses,
+#workspace .panel > #answers { margin: 18px 20px; }
+#workspace .panel > h2 { font-size: 17px; color: var(--ink); }
+#workspace .panel > form { display: grid; gap: 14px; justify-items: start; }
+#workspace .panel label { display: grid; gap: 7px; font-size: 12px; color: var(--muted); }
+#workspace .panel label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+#workspace input:not([type="checkbox"]), #workspace textarea { width: min(100%, 560px); }
+#workspace textarea { min-height: 100px; resize: vertical; }
+#workspace article { padding: 18px 0; border-bottom: 1px solid var(--line); }
+#workspace article:last-child { border-bottom: 0; }
+#workspace article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#workspace article button, #workspace .panel > button, #workspace #answers button { margin: 5px 8px 5px 0; }
+#workspace article form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#workspace article form input { max-width: 90px; }
+#workspace button[data-create-room], #workspace form[data-form="course"] button,
+#workspace form[data-form="join"] button, #workspace form[data-form="question"] button,
+#workspace form[data-form="answer"] button, #workspace form[data-form="score"] button { background: var(--ink); color: white; }
+.team-status { margin: 0 0 18px; padding: 11px 15px; border: 1px solid var(--line); background: #f7f9f3; border-radius: 8px; color: var(--muted); font-size: 12px; }
+#workspace [data-resume] { margin-bottom: 20px; }
+.team-hero { margin: 0 0 24px; }
+.team-hero .hero-copy { display: flex; flex-direction: column; justify-content: center; }
+.team-hero .hero-copy h2 { font-size: clamp(30px, 3.2vw, 46px); }
+.team-hero .hero-visual { min-height: 390px; }
+.team-hero .hero-visual.voice-scene { min-height: 390px; }
+.team-hero .hero-copy p { max-width: 32em; }
+#workspace #courses form[data-form="course"] { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+#workspace #courses form[data-form="course"] label { min-width: min(100%, 190px); }
+#workspace #courses form[data-form="course"] input { width: 100%; }
+/* The shared five-line cinema animation relies on five equally sized lines. */
+.sidebar .cinema-caption { flex: none; }
+.sidebar .cinema-track { width: 100%; }
+@media (max-width: 800px) { .team-hero .hero-visual.voice-scene { display: block; min-height: 300px; } }
+@media (max-width: 620px) { #workspace .panel > h2, #workspace .panel > p, #workspace .panel > button, #workspace .panel > a, #workspace .panel > form, #workspace .panel > #courses, #workspace .panel > #answers { margin: 14px; } }

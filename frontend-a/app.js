@@ -76,6 +76,9 @@ async function api(path = "", method = "GET", body, headers = {}, raw = false) {
     signal: AbortSignal.timeout(12000),
     cache: "no-store",
   });
+  if (response.redirected || (response.headers.get("Content-Type") || "").includes("text/html")) {
+    throw new Error("当前页面使用旧课堂接口，与正在运行的后端不匹配。请关闭弹窗，点击左侧“团队后端 · 课堂联调”，或打开同一地址下的 /team.html，登录后创建课程和课堂。");
+  }
   if (!response.ok) {
     let data = {};
     try {

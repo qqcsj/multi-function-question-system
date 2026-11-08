@@ -1,3 +1,51 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>问间 · 团队课堂</title><link rel="stylesheet" href="style.css"><style>main{max-width:1050px;margin:40px auto;padding:24px}section{margin:20px 0;padding:24px}input,textarea,select{margin:8px 0}button{margin:4px}#status{white-space:pre-wrap}article{border-bottom:1px solid #ddd;padding:16px 0}textarea{width:100%}</style></head>
-<body><main><a href="/">← 本地课堂版本</a><h1>问间 · 团队课堂</h1><p id="identity"></p><p id="status" role="status" aria-live="polite">正在连接……</p><div id="workspace"></div></main><script src="team.js"></script></body></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#1c3531" />
+    <link rel="icon" href="favicon.svg" />
+    <title>问间 · 课堂互动</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="team.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <a class="brand" href="team.html"><span class="brand-symbol">问</span><span>问间<small>WENJIAN CLASSROOM</small></span></a>
+        <div class="workspace-label">教学工作空间</div>
+        <nav aria-label="工作空间导航">
+          <button class="active" data-team-view="class"><span>▦</span>课堂互动 <i>01</i></button>
+          <button data-team-view="scores"><span>▤</span>课堂加分 <i>02</i></button>
+        </nav>
+        <div class="side-note">
+          <span class="tiny-label">A SPACE FOR EVERY VOICE</span>
+          <h3 class="cinema-caption" aria-label="让想法发生，让讨论延续。">
+            <span class="cinema-track" aria-hidden="true">
+              <span class="cinema-line">让<span>想法</span>发生，<br />让<span>讨论</span>延续。</span>
+              <span class="cinema-line">给<span>好奇</span>空间，<br />给<span>思考</span>时间。</span>
+              <span class="cinema-line">从一个<span>问题</span>，<br />走向更多<span>可能</span>。</span>
+              <span class="cinema-line">让不同的<span>声音</span>，<br />在这里<span>相遇</span>。</span>
+              <span class="cinema-line">让<span>想法</span>发生，<br />让<span>讨论</span>延续。</span>
+            </span>
+          </h3>
+          <div class="side-voice voice-scene" aria-hidden="true"><canvas class="spatial-wave"></canvas></div>
+          <p>提问 · 思考 · 分享 · 回应</p>
+        </div>
+        <a class="legacy" href="prototype/">第一阶段原型 / 讲座模式 ↗</a>
+        <div class="side-user"><span class="avatar">问</span><div id="identity">正在验证身份<small>团队课堂接口</small></div></div>
+      </aside>
+      <div class="shell">
+        <header class="topbar"><div>工作空间 <span>/</span> <strong id="breadcrumb">课堂互动</strong></div><div class="top-actions"><span class="connection online">团队课堂</span><button class="quiet" id="switch-account" type="button">退出登录 / 切换账号</button></div></header>
+        <main>
+          <div class="page-heading"><div><span class="eyebrow">TEACHING, WITH EVERYONE.</span><h1>让每一个想法被看见</h1><p>逐题提问、收集回答，记录每一次参与。</p></div><span class="tag">课堂互动空间</span></div>
+          <p id="status" class="team-status" role="status" aria-live="polite">正在连接……</p>
+          <div id="workspace"></div>
+        </main>
+        <footer><span>问间 WENJIAN</span><span>每一次回应，都是课堂的一部分。</span></footer>
+      </div>
+    </div>
+    <script src="voice-scene.js"></script>
+    <script src="team.js"></script>
+  </body>
+</html>

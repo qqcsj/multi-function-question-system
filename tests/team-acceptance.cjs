@@ -25,7 +25,7 @@ const base=process.env.CLASSROOM_URL || 'http://127.0.0.1:8770';
   await student.locator('[data-refresh]').click();await synced(student);assert.equal(await student.locator('[data-form=answer]').count(),0);
   await student.reload();await synced(student);await student.locator('[data-resume]').click();await synced(student);await student.getByRole('heading',{name:/已结束/}).waitFor();
   await student.getByText('学生的真实回答',{exact:true}).waitFor();
-  await teacher.locator('[data-lobby]').click();await synced(teacher);await teacher.locator('article').filter({hasText:name}).locator('[data-course]').click();await synced(teacher);await teacher.getByRole('button',{name:code+' · 已结束',exact:true}).click();await synced(teacher);
+  await teacher.locator('[data-lobby]').click();await synced(teacher);await teacher.locator('article').filter({hasText:name}).locator('[data-course]').click();await synced(teacher);await teacher.getByRole('button',{name:'查看记录 · '+code+' · 已结束',exact:true}).click();await synced(teacher);
   await teacher.getByText('已加 3 分',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   await teacher.screenshot({path:'tests/team-acceptance.png',fullPage:true});
