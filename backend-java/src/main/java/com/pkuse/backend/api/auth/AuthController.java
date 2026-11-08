@@ -1,5 +1,6 @@
-package com.pkuse.backend.auth;
+package com.pkuse.backend.api.auth;
 
+import com.pkuse.backend.auth.AuthService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
