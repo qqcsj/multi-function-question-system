@@ -19,29 +19,47 @@ public class AuthService {
     this.jwtService = jwtService;
   }
 
-  public LoginResult register(RegisterRequest request) {
+  public AuthResult register(AuthRequest request) {
     String username = validateUsername(request.username());
     String password = validatePassword(request.password());
+    Roles role = parseRole(request.role());
+    if (role == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid role");
+    }
     if (repository.existsByUsername(username)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "username is already taken");
     }
     UserAccount account =
-        repository.saveAndFlush(new UserAccount(username, passwordEncoder.encode(password)));
-    return new LoginResult(
-        account.getUsername(),
-        account.getRegisteredAt(),
-        jwtService.issueToken(account.getUsername(), account.getRole()));
+        repository.saveAndFlush(new UserAccount(username, passwordEncoder.encode(password), role));
+    return toResult(account);
   }
 
-  public LoginResult login(LoginRequest request) {
+  public AuthResult login(AuthRequest request) {
     String password = request.password() == null ? "" : request.password();
     UserAccount account =
-        repository.findByUsername(request.username()).orElseThrow(() -> invalidCredentials());
+        repository.findByUsername(request.username()).orElseThrow(AuthService::invalidCredentials);
+    Roles role = parseRole(request.role());
+    if (role == null || account.getRole() != role) {
+      throw invalidCredentials();
+    }
     if (!passwordEncoder.matches(password, account.getPasswordHash())) {
       throw invalidCredentials();
     }
-    String token = jwtService.issueToken(account.getUsername(), account.getRole());
-    return new LoginResult(account.getUsername(), account.getRegisteredAt(), token);
+    return toResult(account);
+  }
+
+  private AuthResult toResult(UserAccount account) {
+    return new AuthResult(
+        account.getUsername(),
+        account.getRegisteredAt(),
+        jwtService.issueToken(account.getUsername(), account.getRole().getType()));
+  }
+
+  private static Roles parseRole(String role) {
+    if (role == null || role.isBlank()) {
+      return null;
+    }
+    return Roles.getRole(role.trim()).orElse(null);
   }
 
   private static ResponseStatusException invalidCredentials() {
@@ -63,9 +81,7 @@ public class AuthService {
     return password;
   }
 
-  public record RegisterRequest(String username, String password) {}
+  public record AuthRequest(String username, String password, String role) {}
 
-  public record LoginRequest(String username, String password) {}
-
-  public record LoginResult(String username, Instant registeredAt, String token) {}
+  public record AuthResult(String username, Instant registeredAt, String token) {}
 }

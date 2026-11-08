@@ -6,8 +6,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.Getter;
+
 import java.time.Instant;
 
+@Getter
 @Entity
 @Table(name = "user_accounts")
 public class UserAccount {
@@ -24,39 +27,20 @@ public class UserAccount {
   @Column(name = "registered_at", nullable = false)
   private Instant registeredAt;
 
-  @Column(name = "role", length = 16)
-  private String role;
+  @Column(name = "role_code", nullable = false)
+  private int roleCode;
 
   protected UserAccount() {}
 
-  public UserAccount(String username, String passwordHash) {
-    this(username, passwordHash, "STUDENT");
-  }
-
-  public UserAccount(String username, String passwordHash, String role) {
+  public UserAccount(String username, String passwordHash, Roles role) {
     this.username = username;
     this.passwordHash = passwordHash;
-    this.role = role == null || role.isBlank() ? "STUDENT" : role;
+    this.roleCode = role == null ? Roles.STUDENT.getCode() : role.getCode();
     this.registeredAt = Instant.now();
   }
 
-  public Long getId() {
-    return id;
+    public Roles getRole() {
+    return Roles.getRole(roleCode).orElse(Roles.STUDENT);
   }
 
-  public String getUsername() {
-    return username;
-  }
-
-  public String getPasswordHash() {
-    return passwordHash;
-  }
-
-  public Instant getRegisteredAt() {
-    return registeredAt;
-  }
-
-  public String getRole() {
-    return role == null || role.isBlank() ? "STUDENT" : role;
-  }
 }

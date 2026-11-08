@@ -39,4 +39,81 @@ class AuthHttpResponseTests {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.reason").value("invalid username or password"));
   }
+
+  @Test
+  void registerReturnsCreatedAuthResult() throws Exception {
+    mvc.perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"username\":\"new_user_01\",\"password\":\"secret123\",\"role\":\"student\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.username").value("new_user_01"))
+        .andExpect(jsonPath("$.registeredAt").exists())
+        .andExpect(jsonPath("$.token").isString());
+  }
+
+  @Test
+  void loginReturnsOkAuthResultIgnoringRoleCase() throws Exception {
+    mvc.perform(
+        post("/api/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                "{\"username\":\"new_user_02\",\"password\":\"secret123\",\"role\":\"TEACHER\"}"));
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"username\":\"new_user_02\",\"password\":\"secret123\",\"role\":\"teacher\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.username").value("new_user_02"))
+        .andExpect(jsonPath("$.registeredAt").exists())
+        .andExpect(jsonPath("$.token").isString());
+  }
+
+  @Test
+  void loginWithMismatchedRoleIsUnauthorized() throws Exception {
+    mvc.perform(
+        post("/api/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                "{\"username\":\"new_user_03\",\"password\":\"secret123\",\"role\":\"student\"}"));
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"username\":\"new_user_03\",\"password\":\"secret123\",\"role\":\"teacher\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.reason").value("invalid username or password"));
+  }
+
+  @Test
+  void registerWithInvalidRoleIsRejected() throws Exception {
+    mvc.perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"username\":\"new_user_04\",\"password\":\"secret123\",\"role\":\"root\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.reason").value("invalid role"));
+  }
+
+  @Test
+  void loginWithInvalidRoleIsRejected() throws Exception {
+    mvc.perform(
+        post("/api/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                "{\"username\":\"new_user_05\",\"password\":\"secret123\",\"role\":\"student\"}"));
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"username\":\"new_user_05\",\"password\":\"secret123\",\"role\":\"root\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.reason").value("invalid username or password"));
+  }
 }

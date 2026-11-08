@@ -21,9 +21,9 @@ class AuthIntegrationTests {
 
   @Test
   void registerThenLoginSucceeds() {
-    auth.register(new AuthService.RegisterRequest("alice_01", "secret123"));
-    AuthService.LoginResult result =
-        auth.login(new AuthService.LoginRequest("alice_01", "secret123"));
+    auth.register(new AuthService.AuthRequest("alice_01", "secret123", "STUDENT"));
+    AuthService.AuthResult result =
+        auth.login(new AuthService.AuthRequest("alice_01", "secret123", "STUDENT"));
     assertEquals("alice_01", result.username());
     assertEquals("alice_01", jwt.usernameFromToken(result.token()));
     assertEquals("STUDENT", jwt.roleFromToken(result.token()));
@@ -31,7 +31,7 @@ class AuthIntegrationTests {
 
   @Test
   void duplicateUsernameIsRejected() {
-    AuthService.RegisterRequest request = new AuthService.RegisterRequest("bob_99", "secret123");
+    AuthService.AuthRequest request = new AuthService.AuthRequest("bob_99", "secret123", "STUDENT");
     auth.register(request);
     ResponseStatusException error =
         assertThrows(ResponseStatusException.class, () -> auth.register(request));
@@ -40,11 +40,11 @@ class AuthIntegrationTests {
 
   @Test
   void wrongPasswordIsRejected() {
-    auth.register(new AuthService.RegisterRequest("carol_1", "secret123"));
+    auth.register(new AuthService.AuthRequest("carol_1", "secret123", "STUDENT"));
     ResponseStatusException error =
         assertThrows(
             ResponseStatusException.class,
-            () -> auth.login(new AuthService.LoginRequest("carol_1", "wrong-pass")));
+            () -> auth.login(new AuthService.AuthRequest("carol_1", "wrong-pass", "STUDENT")));
     assertEquals(401, error.getStatusCode().value());
   }
 
@@ -53,7 +53,17 @@ class AuthIntegrationTests {
     ResponseStatusException error =
         assertThrows(
             ResponseStatusException.class,
-            () -> auth.login(new AuthService.LoginRequest("ghost_0", "secret123")));
+            () -> auth.login(new AuthService.AuthRequest("ghost_0", "secret123", "STUDENT")));
+    assertEquals(401, error.getStatusCode().value());
+  }
+
+  @Test
+  void loginWithWrongRoleIsRejected() {
+    auth.register(new AuthService.AuthRequest("dave_1", "secret123", "STUDENT"));
+    ResponseStatusException error =
+        assertThrows(
+            ResponseStatusException.class,
+            () -> auth.login(new AuthService.AuthRequest("dave_1", "secret123", "TEACHER")));
     assertEquals(401, error.getStatusCode().value());
   }
 }

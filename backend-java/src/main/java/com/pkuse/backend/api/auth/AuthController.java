@@ -19,18 +19,18 @@ public class AuthController {
   }
 
   @PostMapping("/register")
-  public ResponseEntity<AuthService.LoginResult> register(
-      @RequestBody AuthService.RegisterRequest request) {
-    AuthService.LoginResult result = service.register(request);
+  public ResponseEntity<AuthService.AuthResult> register(
+      @RequestBody AuthService.AuthRequest request) {
+    AuthService.AuthResult result = service.register(request);
     return ResponseEntity.status(HttpStatus.CREATED)
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + result.token())
         .body(result);
   }
 
   @PostMapping("/login")
-  public ResponseEntity<AuthService.LoginResult> login(
-      @RequestBody AuthService.LoginRequest request) {
-    AuthService.LoginResult result = service.login(request);
+  public ResponseEntity<AuthService.AuthResult> login(
+      @RequestBody AuthService.AuthRequest request) {
+    AuthService.AuthResult result = service.login(request);
     return ResponseEntity.ok()
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + result.token())
         .body(result);
