@@ -29,6 +29,8 @@
 | `PATCH /api/questions/{questionId}/answering` | `{"open":false}` | 结束作答；目前不支持重新开放 |
 | `PATCH /api/questions/{questionId}/visibility` | `{"visibleToStudents":true}` | 调整学生是否能看到他人回答 |
 | `POST /api/answers/{answerId}/score` | `{"points":2}` | 201；加分记录。分值必须为 1～10 整数，重复加分返回 409 |
+| `PUT /api/answers/{answerId}/score` | `{"points":5}` | 设置该回答的当前分数。首次设置创建记录；之后以绝对分值替换，3 改 5 后该题为 5 分；重复设置 5 分不重复累计 |
+| `GET /api/courses/{courseId}/scores/students/{studentId}` | 无 | 教师查看已加入该课程学生的按题评分明细和总分 |
 | `GET /api/courses/{courseId}/scores/records` | 无 | 该课程班的加分明细数组，含学生、分值、回答和加分时间 |
 | `GET /api/courses/{courseId}/scores` | 无 | 学期累计数组，例如 `[{"studentId":"student1","totalPoints":5}]`；已加入但未得分的学生也显示 0 |
 | `GET /api/courses/{courseId}/scores/export` | 无 | 下载 UTF-8 CSV：`studentId,studentName,totalPoints`；`studentName` 暂用登录名 |
@@ -39,6 +41,7 @@
 | --- | --- | --- |
 | `POST /api/rooms/join` | `{"code":"123456"}` | 房间对象；同一学生重复加入不重复创建成员记录 |
 | `POST /api/questions/{questionId}/answers` | `{"content":"应有明确验收条件"}` | 201；回答对象，含 `id`、`questionId`、`studentId`、`content`、`createdAt`。`studentId` 取自登录身份，不能由请求指定；重复回答返回 409 |
+| `GET /api/courses/{courseId}/scores/me` | 无 | 当前登录学生查看本人的按题评分明细与总分；不能在请求中指定其他学生 ID |
 
 ## 教师与学生共用的读取接口
 
@@ -60,6 +63,7 @@
 
 - 匿名开关在发布问题时确定，之后不修改。匿名只影响其他学生看到的作者名称，教师仍能查看真实作者以评分。
 - 原 `POST /api/scores` 是旧演示页的手填 ID 入口，只允许 `admin` 操作演示课程 `course-1`。新课堂必须使用按真实 `answerId` 加分的接口。
+- 按题明细响应形如 `{"studentId":"student1","totalPoints":5,"details":[{"roomId":"...","questionId":"...","questionContent":"第一题","answerId":"...","points":5}]}`。`details` 目前只列已评分的回答；总分是明细当前分数之和。改分直接更新原记录，不保留历史版本，也暂不支持 0 分撤销。
 - 问题点赞接口还是独立演示模块，`voterId` 由请求提供，尚未关联正式用户和真实问题权限。
 - 本分支提供 REST 查询，不包含课堂实时通知（SSE）。若页面需要自动同步，应另行接入实时事件接口；在此之前可以在操作后重新查询或手动刷新。
 - 正式用户、课程班成员关系和统一房间模型仍需与后端 A 对齐。当前没有“学生是否选修该课程”的校验，知道有效房号的演示学生可以加入。

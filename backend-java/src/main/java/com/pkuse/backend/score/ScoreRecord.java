@@ -71,4 +71,10 @@ public class ScoreRecord {
     public int getPoints() { return points; }
     public Instant getAwardedAt() { return awardedAt; }
     public String getAwardedBy() { return awardedBy; }
+
+    public void replacePoints(int points, String teacherId) {
+        this.points = points;
+        this.awardedBy = teacherId;
+        this.awardedAt = Instant.now();
+    }
 }

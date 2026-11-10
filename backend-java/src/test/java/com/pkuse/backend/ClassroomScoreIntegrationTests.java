@@ -10,9 +10,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -85,5 +89,62 @@ class ClassroomScoreIntegrationTests {
         assertEquals(403, assertThrows(ResponseStatusException.class,
             () -> scores.courseTotals(course.getId(), "other-teacher"))
             .getStatusCode().value());
+    }
+
+    @Test
+    void scoreReplacementIsAbsoluteAndStudentReportMatchesSemesterTotal() {
+        CourseClass course = classroom.createCourse("软件工程", "2026-fall", "admin");
+        ClassroomRoom room = classroom.createRoom(course.getId(), "admin");
+        classroom.joinRoom(room.getCode(), "student1");
+        ClassroomQuestion question = classroom.createQuestion(room.getId(), "admin", "第一题", false, true);
+        ClassroomAnswer answer = classroom.submitAnswer(question.getId(), "student1", "答案");
+
+        scores.setAnswerScore(answer.getId(), 3, "admin");
+        scores.setAnswerScore(answer.getId(), 5, "admin");
+        scores.setAnswerScore(answer.getId(), 5, "admin");
+
+        ScoreService.StudentScoreReport own = scores.ownStudentReport(course.getId(), "student1");
+        assertEquals(5, own.totalPoints());
+        assertEquals(1, own.details().size());
+        assertEquals(5, own.details().getFirst().points());
+        assertEquals("第一题", own.details().getFirst().questionContent());
+        assertEquals(own, scores.teacherStudentReport(course.getId(), "student1", "admin"));
+        assertEquals(5, scores.courseTotals(course.getId(), "admin").getFirst().totalPoints());
+        assertEquals(1, scores.courseRecords(course.getId(), "admin").size());
+        assertEquals(403, assertThrows(ResponseStatusException.class,
+            () -> scores.ownStudentReport(course.getId(), "student2")).getStatusCode().value());
+        assertEquals(403, assertThrows(ResponseStatusException.class,
+            () -> scores.teacherStudentReport(course.getId(), "student1", "other-teacher"))
+            .getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+            () -> scores.setAnswerScore(answer.getId(), 11, "admin")).getStatusCode().value());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentScoreReplacementKeepsExactlyOneCurrentRecord() throws Exception {
+        CourseClass course = classroom.createCourse("并发测试", "2026-fall", "admin");
+        ClassroomRoom room = classroom.createRoom(course.getId(), "admin");
+        classroom.joinRoom(room.getCode(), "student1");
+        ClassroomQuestion question = classroom.createQuestion(room.getId(), "admin", "并发问题", false, true);
+        ClassroomAnswer answer = classroom.submitAnswer(question.getId(), "student1", "回答");
+        CountDownLatch start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Future<?> first = pool.submit(() -> {
+                try { start.await(); } catch (InterruptedException error) { throw new RuntimeException(error); }
+                scores.setAnswerScore(answer.getId(), 4, "admin");
+            });
+            Future<?> second = pool.submit(() -> {
+                try { start.await(); } catch (InterruptedException error) { throw new RuntimeException(error); }
+                scores.setAnswerScore(answer.getId(), 6, "admin");
+            });
+            start.countDown();
+            first.get();
+            second.get();
+        }
+        assertEquals(1, scores.courseRecords(course.getId(), "admin").size());
+        int currentPoints = scores.courseRecords(course.getId(), "admin").getFirst().getPoints();
+        assertTrue(currentPoints == 4 || currentPoints == 6);
+        assertEquals(currentPoints, scores.courseTotals(course.getId(), "admin").getFirst().totalPoints());
     }
 }

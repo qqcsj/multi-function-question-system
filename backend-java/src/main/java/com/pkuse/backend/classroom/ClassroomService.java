@@ -160,6 +160,16 @@ public class ClassroomService {
     public AnswerContext answerContext(String answerId, String teacherId) {
         ClassroomAnswer answer = answers.findById(answerId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "answer not found"));
+        return answerContext(answer, teacherId);
+    }
+
+    public AnswerContext answerContextForScoring(String answerId, String teacherId) {
+        ClassroomAnswer answer = answers.findByIdForScoring(answerId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "answer not found"));
+        return answerContext(answer, teacherId);
+    }
+
+    private AnswerContext answerContext(ClassroomAnswer answer, String teacherId) {
         ClassroomQuestion question = findQuestion(answer.getQuestionId());
         ClassroomRoom room = ownedRoom(question.getRoomId(), teacherId);
         return new AnswerContext(room.getCourseId(), room.getId(), question.getId(),
@@ -180,6 +190,19 @@ public class ClassroomService {
         Set<String> students = new LinkedHashSet<>();
         members.findByCourseId(courseId).forEach(member -> students.add(member.getStudentId()));
         return students;
+    }
+
+    public void requireCourseStudent(String courseId, String studentId) {
+        if (!courses.existsById(courseId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "course not found");
+        }
+        if (!members.existsByCourseIdAndStudentId(courseId, studentId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a course member");
+        }
+    }
+
+    public String questionContent(String questionId) {
+        return findQuestion(questionId).getContent();
     }
 
     private ClassroomRoom ownedRoom(String roomId, String teacherId) {

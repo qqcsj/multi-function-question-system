@@ -43,13 +43,16 @@ cd backend-java
 | `GET /api/questions/{questionId}/answers` | 根据教师/学生身份及公开设置返回回答 |
 | `PATCH /api/questions/{questionId}/answering`、`PATCH /api/questions/{questionId}/visibility` | 教师结束作答或公开回答 |
 | `POST /api/answers/{answerId}/score` | 教师为已保存的回答加分，只需 `{ "points": 2 }` |
+| `PUT /api/answers/{answerId}/score` | 设置回答当前分数；3 改 5 后总分只增加 2；重复设置同一分数不重复计分 |
+| `GET /api/courses/{courseId}/scores/students/{studentId}` | 教师查看该学生按题明细与总分 |
+| `GET /api/courses/{courseId}/scores/me` | 学生只查看自己的按题明细与总分 |
 
 `GET /api/courses/{courseId}/scores`、`/records`、`/export` 对真实课程班校验教师归属；未得分的已加入学生以 0 分出现。新页面应使用已保存回答的加分接口。完整请求格式见 [CLASSROOM_API.md](CLASSROOM_API.md)。
 
 ## 当前状态
 
 - 加分和点赞数据保存在本地 H2 数据库，重启服务后仍在；测试使用独立的内存数据库。
-- 同一回答只能加分一次，重复提交返回 HTTP 409；同一用户对同一问题只能保留一个赞。
+- 原 `POST` 接口对同一回答只能首次加分，重复提交返回 HTTP 409；新的 `PUT` 接口可设置或替换当前分数，重复设置不重复累计。同一用户对同一问题只能保留一个赞。
 - 已运行 Gradle 测试，并验证加分、累计查询、CSV 导出和点赞接口。
 - 新课堂链路使用真实保存的课程、房间、问题、回答数据，但登录账号仍是临时演示账号；后端 A 的正式用户体系和前端 A 页面尚未接入。CSV 中的 `studentName` 当前暂用登录名。AI 任务调度尚未实现。
 - 原 `POST /api/scores` 手填 ID 接口仅供 `admin` 在 `course-1` 旧演示页使用，正式课堂联调请使用 `POST /api/answers/{answerId}/score`。

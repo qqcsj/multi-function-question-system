@@ -4,6 +4,7 @@ import com.pkuse.backend.common.IdValidator;
 import com.pkuse.backend.classroom.ClassroomService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,50 @@ public class ScoreService {
         }
         return repository.saveAndFlush(new ScoreRecord(answer.courseId(), answer.roomId(),
             answer.questionId(), answer.answerId(), answer.studentId(), points, teacherId));
+    }
+
+    @Transactional
+    public ScoreRecord setAnswerScore(String answerId, Integer points, String teacherId) {
+        if (points == null || points < 1 || points > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "points must be between 1 and 10");
+        }
+        // Serialize competing updates for one answer before checking its score row.
+        ClassroomService.AnswerContext answer = classroom.answerContextForScoring(answerId, teacherId);
+        ScoreRecord record = repository.findByCourseIdAndRoomIdAndQuestionIdAndAnswerId(
+                answer.courseId(), answer.roomId(), answer.questionId(), answer.answerId())
+            .orElse(null);
+        if (record == null) {
+            return repository.saveAndFlush(new ScoreRecord(answer.courseId(), answer.roomId(),
+                answer.questionId(), answer.answerId(), answer.studentId(), points, teacherId));
+        }
+        if (record.getPoints() != points) {
+            record.replacePoints(points, teacherId);
+        }
+        return record;
+    }
+
+    public StudentScoreReport teacherStudentReport(String courseId, String studentId, String teacherId) {
+        classroom.ownCourse(courseId, teacherId);
+        if (!classroom.courseStudents(courseId, teacherId).contains(studentId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "student not in course");
+        }
+        return report(courseId, studentId);
+    }
+
+    public StudentScoreReport ownStudentReport(String courseId, String studentId) {
+        classroom.requireCourseStudent(courseId, studentId);
+        return report(courseId, studentId);
+    }
+
+    private StudentScoreReport report(String courseId, String studentId) {
+        List<QuestionScore> details = records(courseId).stream()
+            .filter(record -> record.getStudentId().equals(studentId))
+            .map(record -> new QuestionScore(record.getRoomId(), record.getQuestionId(),
+                classroom.questionContent(record.getQuestionId()), record.getAnswerId(),
+                record.getPoints()))
+            .toList();
+        int totalPoints = details.stream().mapToInt(QuestionScore::points).sum();
+        return new StudentScoreReport(studentId, totalPoints, details);
     }
 
     public List<ScoreRecord> courseRecords(String courseId, String teacherId) {
@@ -106,4 +151,8 @@ public class ScoreService {
                                String studentId, Integer points) {}
 
     public record StudentTotal(String studentId, int totalPoints) {}
+    public record QuestionScore(String roomId, String questionId, String questionContent,
+                                String answerId, int points) {}
+    public record StudentScoreReport(String studentId, int totalPoints,
+                                     List<QuestionScore> details) {}
 }

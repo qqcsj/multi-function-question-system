@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,6 +33,24 @@ public class ScoreController {
             @RequestBody AwardAnswer request, Principal principal) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(service.awardAnswer(answerId, request.points(), principal.getName()));
+    }
+
+    @PutMapping("/answers/{answerId}/score")
+    public ScoreRecord setSavedAnswerScore(@PathVariable String answerId,
+            @RequestBody AwardAnswer request, Principal principal) {
+        return service.setAnswerScore(answerId, request.points(), principal.getName());
+    }
+
+    @GetMapping("/courses/{courseId}/scores/me")
+    public ScoreService.StudentScoreReport myScore(@PathVariable String courseId,
+                                                    Principal principal) {
+        return service.ownStudentReport(courseId, principal.getName());
+    }
+
+    @GetMapping("/courses/{courseId}/scores/students/{studentId}")
+    public ScoreService.StudentScoreReport studentScore(@PathVariable String courseId,
+            @PathVariable String studentId, Principal principal) {
+        return service.teacherStudentReport(courseId, studentId, principal.getName());
     }
 
     @PostMapping("/scores")
