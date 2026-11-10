@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,14 +17,13 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService)
-      throws Exception {
-    http.csrf(csrf -> csrf.disable())
+  public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) {
+    http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers("/api/auth/register", "/api/auth/login")
+                auth.requestMatchers("/api/auth/register", "/api/auth/login", "/ws")
                     .permitAll()
                     .requestMatchers(
                         "/api/scores", "/api/courses/*/scores", "/api/courses/*/scores/**")
@@ -33,7 +33,7 @@ public class SecurityConfig {
         .exceptionHandling(
             handling ->
                 handling.authenticationEntryPoint(
-                    (request, response, authException) ->
+                    (_, response, _) ->
                         response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized")))
         .addFilterBefore(
             new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
