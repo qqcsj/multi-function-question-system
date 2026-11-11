@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>后端 B 功能演示</title>
+  <style>
+    body { margin: 0; background: #f5f3ed; color: #24332d; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 900px; margin: 40px auto; padding: 0 20px; }
+    h1 { margin-bottom: 4px; } h2 { margin-top: 0; }
+    .muted { color: #65736b; }
+    section { background: #fff; border: 1px solid #d9e1d9; border-radius: 14px; padding: 22px; margin: 20px 0; }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+    label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+    input { padding: 10px; border: 1px solid #b7c7bb; border-radius: 8px; font: inherit; min-width: 0; }
+    button, a.button { display: inline-block; padding: 11px 16px; border: 0; border-radius: 8px; background: #277558; color: #fff; font: inherit; cursor: pointer; text-decoration: none; }
+    button.secondary { background: #68766d; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e2e7e1; }
+    #notice { min-height: 24px; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>后端 B 功能演示</h1>
+  <p class="muted">同一课程班的成绩跨房间持续累计，期末由教师导出。ID 暂由演示者填写，等待用户、课程与房间模块接入。</p>
+  <p id="notice" role="status"></p>
+
+  <section>
+    <h2>课堂加分 · 学期累计</h2>
+    <form id="score-form">
+      <label>课程班 ID（本学期固定）<input name="courseId" value="course-1" required></label>
+      <label>房间 ID<input name="roomId" value="room-1" required></label>
+      <label>问题 ID<input name="questionId" value="question-1" required></label>
+      <label>回答 ID（每条回答唯一）<input name="answerId" required></label>
+      <label>学生 ID<input name="studentId" value="student-1" required></label>
+      <label>分数（1～10）<input name="points" type="number" min="1" max="10" value="2" required></label>
+      <button>记录加分</button>
+    </form>
+    <p class="muted">同一房间、同一问题下，一条回答只能加分一次。演示下一条回答时，请使用新的回答 ID。</p>
+    <div class="actions"><button type="button" id="refresh-scores" class="secondary">刷新本学期成绩</button><a id="export" class="button" href="#">导出本学期成绩 CSV</a></div>
+    <h3>学生累计总分</h3>
+    <table><thead><tr><th>学生 ID</th><th>总分</th></tr></thead><tbody id="score-rows"></tbody></table>
+    <h3>加分明细（跨房间）</h3>
+    <table><thead><tr><th>房间</th><th>问题</th><th>回答</th><th>学生</th><th>分数</th></tr></thead><tbody id="record-rows"></tbody></table>
+  </section>
+
+  <section>
+    <h2>问题点赞</h2>
+    <form id="vote-form">
+      <label>房间 ID<input name="roomId" value="room-1" required></label>
+      <label>问题 ID<input name="questionId" value="question-1" required></label>
+      <label>投票者 ID<input name="voterId" value="student-1" required></label>
+      <button>点赞</button>
+    </form>
+    <div class="actions"><button type="button" id="unvote" class="secondary">撤销点赞</button><button type="button" id="refresh-votes" class="secondary">刷新票数</button></div>
+    <p>当前票数：<strong id="vote-count">—</strong></p>
+  </section>
+</main>
+<script>
+  const notice = document.querySelector('#notice');
+  let csrf;
+  async function request(path, options = {}) {
+    if (!csrf) {
+      const response = await fetch('/api/csrf');
+      if (!response.ok) throw new Error('请先登录演示账号');
+      csrf = await response.json();
+    }
+    const response = await fetch(path, {
+      ...options,
+      headers: { ...(options.headers || {}), ...(options.method && options.method !== 'GET' ? { [csrf.headerName]: csrf.token } : {}) }
+    });
+    if (!response.ok) {
+      const error = new Error(`请求失败：HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  }
+  function values(form) { return Object.fromEntries(new FormData(form)); }
+  function showError(error) { notice.textContent = error.message; }
+  function syncExportLink() {
+    const courseId = document.querySelector('#score-form [name=courseId]').value;
+    document.querySelector('#export').href = `/api/courses/${encodeURIComponent(courseId)}/scores/export`;
+  }
+  async function refreshScores() {
+    const courseId = document.querySelector('#score-form [name=courseId]').value;
+    const path = `/api/courses/${encodeURIComponent(courseId)}/scores`;
+    const [totals, records] = await Promise.all([request(path), request(`${path}/records`)]);
+    for (const [selector, rows, fields] of [
+      ['#score-rows', totals, ['studentId', 'totalPoints']],
+      ['#record-rows', records, ['roomId', 'questionId', 'answerId', 'studentId', 'points']]
+    ]) {
+      const body = document.querySelector(selector);
+      body.replaceChildren();
+      for (const row of rows) {
+        const tr = document.createElement('tr');
+        for (const field of fields) {
+          const td = document.createElement('td');
+          td.textContent = row[field];
+          tr.append(td);
+        }
+        body.append(tr);
+      }
+    }
+    syncExportLink();
+    return { totals, records };
+  }
+  async function refreshVotes() {
+    const { roomId, questionId } = values(document.querySelector('#vote-form'));
+    const result = await request(`/api/rooms/${encodeURIComponent(roomId)}/questions/${encodeURIComponent(questionId)}/votes/count`);
+    document.querySelector('#vote-count').textContent = result.count;
+  }
+  document.querySelector('#score-form').onsubmit = async event => {
+    event.preventDefault();
+    try {
+      const data = values(event.currentTarget);
+      data.points = Number(data.points);
+      await request('/api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      notice.textContent = '加分已计入本学期累计成绩';
+      await refreshScores();
+    } catch (error) {
+      if (error.status === 409) {
+        try {
+          const { records } = await refreshScores();
+          const data = values(event.currentTarget);
+          const existing = records.find(row =>
+            row.roomId === data.roomId && row.questionId === data.questionId && row.answerId === data.answerId
+          );
+          notice.textContent = existing
+            ? `这条回答已给 ${existing.studentId} 加过 ${existing.points} 分，不能重复加分。请查看下方明细；演示新回答请更换回答 ID。`
+            : '这条回答已经加过分，不能重复记录。请查看明细或更换回答 ID。';
+          document.querySelector('#score-form [name=answerId]').focus();
+        } catch (refreshError) { showError(refreshError); }
+      } else {
+        showError(error);
+      }
+    }
+  };
+  document.querySelector('#vote-form').onsubmit = async event => {
+    event.preventDefault();
+    try {
+      const { roomId, questionId, voterId } = values(event.currentTarget);
+      const result = await request(`/api/rooms/${encodeURIComponent(roomId)}/questions/${encodeURIComponent(questionId)}/votes/${encodeURIComponent(voterId)}`, { method: 'PUT' });
+      document.querySelector('#vote-count').textContent = result.count;
+      notice.textContent = '点赞已记录';
+    } catch (error) { showError(error); }
+  };
+  document.querySelector('#unvote').onclick = async () => {
+    try {
+      const { roomId, questionId, voterId } = values(document.querySelector('#vote-form'));
+      const result = await request(`/api/rooms/${encodeURIComponent(roomId)}/questions/${encodeURIComponent(questionId)}/votes/${encodeURIComponent(voterId)}`, { method: 'DELETE' });
+      document.querySelector('#vote-count').textContent = result.count;
+      notice.textContent = '点赞已撤销';
+    } catch (error) { showError(error); }
+  };
+  document.querySelector('#refresh-scores').onclick = () => refreshScores().catch(showError);
+  document.querySelector('#refresh-votes').onclick = () => refreshVotes().catch(showError);
+  document.querySelector('#score-form [name=courseId]').oninput = syncExportLink;
+  document.querySelector('#score-form [name=answerId]').value = `answer-${Date.now()}`;
+  syncExportLink();
+  Promise.all([refreshScores(), refreshVotes()]).catch(showError);
+</script>
+</body>
+</html>

@@ -1,9 +1,12 @@
 HELP.md
 .gradle
+/data/
+/.tools/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
+.sandbox-tmp
 
 ### STS ###
 .apt_generated
