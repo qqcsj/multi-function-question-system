@@ -17,3 +17,106 @@
 | username | String | 登录账号名 |
 | registeredAt | Instant | 注册时间（ISO-8601 时间串） |
 | token | String | 本次签发的 webtoken |
+
+## RoomCreationRequest（创建房间请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| name | String | 房间名，非空、长度 1-64 |
+| modeCode | Integer | 房间模式码，必填，取值见下方 modeCode 表 |
+| anonymous | Boolean | 是否匿名展示，缺省 false |
+| discussion | Boolean | 讨论区是否开放，缺省 true |
+| visible | Boolean | 回答是否公开，缺省 true |
+
+## RoomJoinRequest（加入房间请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| code | String | 6 位房号，非空 |
+
+## Room（房间响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | Long | 房间内部自增主键 |
+| code | String | 6 位数字房号，房间结束后清空（可为 null） |
+| modeCode | int | 房间模式码 |
+| stateCode | int | 房间状态码 |
+| username | String | 创建者登录名 |
+| name | String | 房间名 |
+| anonymous | boolean | 是否匿名展示 |
+| discussion | boolean | 讨论区是否开放 |
+| visible | boolean | 回答是否公开 |
+| createdAt | Instant | 创建时间（ISO-8601） |
+| endAt | Instant | 结束时间，可空 |
+
+## LeaveResult（退出房间成功响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| message | String | 退出结果提示 |
+
+## UpdateResult（房间设置更新成功响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| message | String | 更新结果提示 |
+
+## UserProfile（用户属性响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| username | String | 登录账号名 |
+| displayName | String | 显示名，缺省等于 username |
+| studentId | String | 学号，可空 |
+
+## UserProfileRequest（更新用户属性请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| displayName | String | 显示名，null 沿用旧值、空串非法（400） |
+| studentId | String | 学号，null 沿用旧值、空串置 null |
+
+## RoomSettings（房间设置响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| anonymous | boolean | 是否匿名展示 |
+| discussion | boolean | 讨论区是否开放 |
+| visible | boolean | 回答是否公开 |
+
+## RoomSettingsRequest（更新房间设置请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| anonymous | Boolean | null 沿用旧值 |
+| discussion | Boolean | null 沿用旧值 |
+| visible | Boolean | null 沿用旧值 |
+
+## ErrorBody（错误响应体）
+
+`AuthExceptionHandler`、`RoomExceptionHandler`、`UserExceptionHandler` 在业务异常（`ResponseStatusException`）下统一返回此结构。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| status | int | HTTP 状态码数值（如 400、403、404、409） |
+| error | String | 状态码对应的短语（如 `Bad Request`、`Forbidden`、`Not Found`、`Conflict`） |
+| reason | String | 具体错误原因（服务端抛出，如 `room not found`） |
+
+示例：`{"status": 409, "error": "Conflict", "reason": "not in room"}`
+
+## modeCode 取值
+
+| code | 含义 |
+| --- | --- |
+| 0 | CLASSROOM（课堂） |
+| 1 | LECTURE（讲座） |
+| 2 | GROUP（小组） |
+
+## stateCode 取值
+
+| code | 含义 |
+| --- | --- |
+| 0 | NOT_STARTED（未开始） |
+| 1 | IN_PROGRESS（进行中） |
+| 2 | ENDED（已结束） |

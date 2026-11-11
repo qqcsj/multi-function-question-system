@@ -20,6 +20,12 @@ public class UserAccount {
   @Column(nullable = false, unique = true, length = 64)
   private String username;
 
+  @Column(name = "display_name", nullable = false, length = 64)
+  private String displayName;
+
+  @Column(name = "student_id", length = 64)
+  private String studentId;
+
   @Column(name = "password_hash", nullable = false, length = 100)
   private String passwordHash;
 
@@ -35,10 +41,16 @@ public class UserAccount {
     this.username = username;
     this.passwordHash = passwordHash;
     this.roleCode = role == null ? Roles.STUDENT.getCode() : role.getCode();
+    this.displayName = username;
     this.registeredAt = Instant.now();
   }
 
   public Roles getRole() {
     return Roles.getRole(roleCode).orElse(Roles.STUDENT);
+  }
+
+  public void updateProfile(String displayName, String studentId) {
+    this.displayName = displayName;
+    this.studentId = studentId;
   }
 }
