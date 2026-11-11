@@ -34,6 +34,12 @@
 | --- | --- | --- |
 | code | String | 6 位房号，非空 |
 
+## RoomCode（房间房号响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| code | String | 6 位房号，房间结束后为 null |
+
 ## Room（房间响应体）
 
 | 字段 | 类型 | 说明 |
@@ -56,7 +62,7 @@
 | --- | --- | --- |
 | message | String | 退出结果提示 |
 
-## UpdateResult（房间设置更新成功响应体）
+## UpdateResult（更新成功响应体）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -93,6 +99,32 @@
 | discussion | Boolean | null 沿用旧值 |
 | visible | Boolean | null 沿用旧值 |
 
+## StateUpdateRequest（更新房间状态请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| stateCode | Integer | 房间状态码，必填，取值见 stateCode 表 |
+
+## MessageSendRequest（发送消息请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| typeCode | Integer | 消息类型码，必填，取值见 typeCode 表 |
+| content | String | 内容，非空、长度 ≤500 |
+| replyToId | Long | 回复目标消息 id（回答指向问题），可空 |
+
+## Message（消息响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | Long | 消息自增主键 |
+| roomId | Long | 所属房间 id |
+| username | String | 作者真实登录名（匿名仅影响广播展示，不影响存储） |
+| typeCode | int | 消息类型码 |
+| content | String | 内容 |
+| replyToId | Long | 回复目标消息 id，可空 |
+| createdAt | Instant | 创建时间（ISO-8601） |
+
 ## ErrorBody（错误响应体）
 
 `AuthExceptionHandler`、`RoomExceptionHandler`、`UserExceptionHandler` 在业务异常（`ResponseStatusException`）下统一返回此结构。
@@ -120,3 +152,11 @@
 | 0 | NOT_STARTED（未开始） |
 | 1 | IN_PROGRESS（进行中） |
 | 2 | ENDED（已结束） |
+
+## typeCode 取值
+
+| code | 含义 |
+| --- | --- |
+| 0 | DISCUSSION（讨论） |
+| 1 | ANSWER（回答） |
+| 2 | QUESTION（问题） |

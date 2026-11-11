@@ -48,6 +48,24 @@
 - `PUT /api/rooms/{roomId}/settings`，请求体 `RoomSettingsRequest`：仅房间创建者可改；字段为 null 时沿用旧值；成功返回 `UpdateResult`，并通过 WebSocket 向房间内全体用户（含房主）广播 `{"type":"room_settings","data":<RoomSettings>}`。
 - 失败：`403 Forbidden`（非成员或非创建者）或 `404 Not Found`（房间不存在）。
 
+## 房间状态
+
+- `PUT /api/rooms/{roomId}/state`，请求体 `StateUpdateRequest`：仅房间创建者可改；状态只能向前（`NOT_STARTED → IN_PROGRESS → ENDED`），不能回退；成功返回 `UpdateResult`，并通过 WebSocket 向房间内全体用户广播 `{"type":"room_state","data":{"stateCode":<int>,"code":<String|null>}}`。
+- `POST /api/rooms/{roomId}/reopen`：仅房间创建者、且当前为 `ENDED` 时可调用；将状态重置为 `NOT_STARTED` 并由后端重新生成 6 位房号；成功返回 `RoomCode`（新生成的房号）并广播。
+- 状态置为 `ENDED` 时清空 `code`；重开后前端应主动调用 `GET /api/rooms/{roomId}/code` 获取新生成的房号。
+- 失败：`400 Bad Request`（stateCode 缺省或非法）、`403 Forbidden`（非创建者）、`404 Not Found`（房间不存在）、`409 Conflict`（状态非向前，或重开时房间未结束）。
+
+## 房间房号
+
+- `GET /api/rooms/{roomId}/code` → 返回 `RoomCode`；房间成员（当前或曾加入）可读，用于重开房间后获取新生成的 6 位房号。
+- 失败：`403 Forbidden`（非成员）或 `404 Not Found`（房间不存在）。
+
+## 发消息
+
+- `POST /api/rooms/{roomId}/messages`，请求体 `MessageSendRequest`：仅房间成员可发；成功返回 `201 Created` + `Message`，并通过 WebSocket 向房间内全体用户广播 `{"type":"message","data":{"id","typeCode","content","replyToId","displayName"}}`。
+- 广播按房间设置匿名：匿名房间 `displayName` 为 `匿名`，非匿名房间为作者真实 `displayName`；存储始终记录真实 `username`（供教师/创建者后台查询）。
+- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）。
+
 ## 房间成员与当前房间
 
 - `room_members` 是追加式的历史记录，用户退出房间也不删除条目（用于历史查询与后续分数存储）。
@@ -61,7 +79,7 @@
 
 ## 错误响应
 
-- `Auth`、`Room`、`User` 三个 controller 的业务异常（`ResponseStatusException`）统一返回 `ErrorBody`（结构见 format.md）。
+- `Auth`、`Room`、`User`、`Message` 四个 controller 的业务异常（`ResponseStatusException`）统一返回 `ErrorBody`（结构见 format.md）。
 - 例：`409 Conflict` 时响应体为 `{"status": 409, "error": "Conflict", "reason": "..."}`。
 - 各接口「失败」小节列出的状态码均按此格式返回，`reason` 为服务端给出的具体原因。
 - 注意：Spring Security 的鉴权失败（未登录 401、无权限 403）由框架处理，走的是框架默认错误体，不是 `ErrorBody`。
@@ -79,7 +97,8 @@
 
 - **登录/注册不返回显示名与学号**：`AuthResult` 只含 `username` / `registeredAt` / `token`（`role` 编码在 `token` 的 JWT 中）。前端如需显示名或学号，应在登录后主动调用 `GET /api/users/me` 获取。
 - **房间设置更新走广播**：`PUT /api/rooms/{roomId}/settings` 成功返回 `UpdateResult`（不含新值），新设置通过 WebSocket 推给房间内全体用户（含房主），事件为 `{"type":"room_settings","data":<RoomSettings>}`。
+- **发消息走广播**：`POST /api/rooms/{roomId}/messages` 返回 `Message`（含真实 `username`），但前端应以 WebSocket 收到的 `message` 事件为准渲染；事件里的 `displayName` 已按房间匿名设置处理（匿名=「匿名」，非匿名=真实显示名）。
 - **PUT 局部更新**：用户属性与房间设置的 `PUT`，字段为 `null` 时沿用旧值、不覆盖；`displayName` 空串为非法（400），`studentId` 空串清空为 null。
-- **房间结束后房号失效**：房间进入 `ENDED` 后 `code` 被清空（置 null），此后按 `code` 加入会被视为「房间不存在」（404）。
+- **房间结束后房号失效**：房间进入 `ENDED` 后 `code` 被清空（置 null），此后按 `code` 加入会被视为「房间不存在」（404）；从 `ENDED` 重新开启时由后端重新生成房号，`code` 的清除与重生成均由后端内部完成、前端不可直接修改。
 - **同一账号仅一条 WebSocket 连接**：登录后建立 WebSocket 时，服务端会关闭该账号的旧连接，仅保留新连接。
 - **错误响应统一 `ErrorBody`**：业务异常统一返回 `{status, error, reason}`（见「错误响应」节）；但 Spring Security 的未登录 401 / 无权限 403 走框架默认错误体，不是 `ErrorBody`。
