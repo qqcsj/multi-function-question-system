@@ -1,6 +1,6 @@
 # 前端对接范围：仅使用团队已有接口
 
-后端基准：`backend-b-classroom`，提交 `62aac4c`，Cookie 会话与 CSRF。JWT `back-end` 分支尚未与这套课堂模型统一。
+后端基准：`origin/codex/backend-b-classroom`，提交 `62aac4c`，Cookie 会话与 CSRF。JWT `back-end` 分支尚未与这套课堂模型统一。
 
 本次只交付前端页面、同源代理、前端测试与说明。已撤回此前添加的后端历史接口及测试，前端不再请求该接口。`integration/team-backend/` 只是用于运行验证的原始后端副本，已整体加入 .gitignore，不随前端提交。其 src 内容与团队基准一致（忽略换行符差异）。原有本地课堂项目的历史改动不属于本次团队前端提交。
 
