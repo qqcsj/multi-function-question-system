@@ -1,8 +1,1 @@
-ai_service/__pycache__/
-.tools/
-tests/browser-result.json
-classroom-work/
-
-frontend-a/__pycache__/
-
-/integration/team-backend/
+.vscode
