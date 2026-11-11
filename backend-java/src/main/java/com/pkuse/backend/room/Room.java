@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.Getter;
+import lombok.Setter;
 
 @Getter
 @Entity
@@ -48,6 +49,7 @@ public class Room {
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
+  @Setter
   @Column(name = "end_at")
   private Instant endAt;
 
@@ -84,10 +86,6 @@ public class Room {
   @JsonIgnore
   public RoomState getState() {
     return RoomState.getByCode(stateCode).orElse(RoomState.ENDED);
-  }
-
-  public void setEndAt(Instant endAt) {
-    this.endAt = endAt;
   }
 
   public void updateSettings(boolean anonymous, boolean discussion, boolean visible) {
