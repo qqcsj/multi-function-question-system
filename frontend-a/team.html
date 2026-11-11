@@ -45,7 +45,19 @@
         <footer><span>问间 WENJIAN</span><span>每一次回应，都是课堂的一部分。</span></footer>
       </div>
     </div>
+    <div id="ai-orbit" class="ai-orbit" hidden>
+      <div class="ai-orbit-items" id="ai-orbit-items"></div>
+      <button id="ai-orb-toggle" class="ai-orb-toggle" type="button" aria-label="展开 AI 助教功能" aria-expanded="false"><img src="ai-orb.png" alt=""><span>AI 助教</span></button>
+    </div>
+    <div id="ai-result-overlay" class="ai-result-overlay" hidden>
+      <div class="ai-result-panel" role="dialog" aria-modal="true" aria-labelledby="ai-result-title">
+        <button id="ai-result-close" class="ai-result-close" type="button" aria-label="关闭">×</button>
+        <span class="eyebrow">CLASSROOM INTELLIGENCE</span><h2 id="ai-result-title"></h2>
+        <p id="ai-result-subtitle"></p><div id="ai-result-content" aria-live="polite"></div>
+      </div>
+    </div>
     <script src="voice-scene.js"></script>
+    <script src="team-ai.js"></script>
     <script src="team.js"></script>
   </body>
 </html>

@@ -4,11 +4,11 @@
 
 | 地址 | 用途 | 后端依赖 |
 |---|---|---|
-| `/team.html` | 团队已有接口对接：发题作答、单条加分、结束与恢复 | `codex/backend-b-classroom` 的 `62aac4c` |
+| `/team.html` | 团队课堂及 AI：回答房间、提问房间、课堂加分 | `backend-b-ai-integration` 后端及 `ai_service_v2` |
 | `/` | 保留此前完成的完整课堂界面 | 旧本地 `/api/classrooms` 服务；团队分支未提供这套接口 |
 | `/prototype/` | 第一阶段页面原型，含讲座演示 | 无；使用模拟数据 |
 
-团队接口入口说明和能力边界见 [TEAM-INTEGRATION.md](TEAM-INTEGRATION.md)。#17、#20 已用原始团队后端验证；#23 仅验证结束和恢复最新问题，完整历史题目列表待后端提供。
+团队接口入口说明见 [TEAM-INTEGRATION.md](TEAM-INTEGRATION.md)，AI 功能与联调步骤见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。
 
 ## 在 VS Code 启动前端
 
