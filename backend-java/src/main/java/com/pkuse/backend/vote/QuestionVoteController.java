@@ -1,10 +1,10 @@
 package com.pkuse.backend.vote;
 
-import com.pkuse.backend.common.IdValidator;
 import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/rooms/{roomId}/questions/{questionId}/votes")
+@RequestMapping("/api/questions/{questionId}/votes")
 public class QuestionVoteController {
   private final QuestionVoteRepository repository;
 
@@ -23,37 +23,25 @@ public class QuestionVoteController {
     this.repository = repository;
   }
 
-  @PutMapping("/{voterId}")
-  public VoteCount vote(
-      @PathVariable String roomId, @PathVariable String questionId, @PathVariable String voterId) {
-    validate(roomId, questionId);
-    IdValidator.validId(voterId, "voterId");
-    if (!repository.existsByRoomIdAndQuestionIdAndVoterId(roomId, questionId, voterId)) {
-      repository.saveAndFlush(new QuestionVote(roomId, questionId, voterId));
+  @PutMapping
+  public VoteCount vote(@PathVariable Long questionId, Authentication auth) {
+    String voterId = auth.getName();
+    if (!repository.existsByQuestionIdAndVoterId(questionId, voterId)) {
+      repository.saveAndFlush(new QuestionVote(questionId, voterId));
     }
-    return count(roomId, questionId);
+    return count(questionId);
   }
 
-  @DeleteMapping("/{voterId}")
+  @DeleteMapping
   @Transactional
-  public VoteCount unvote(
-      @PathVariable String roomId, @PathVariable String questionId, @PathVariable String voterId) {
-    validate(roomId, questionId);
-    IdValidator.validId(voterId, "voterId");
-    repository.deleteByRoomIdAndQuestionIdAndVoterId(roomId, questionId, voterId);
-    return count(roomId, questionId);
+  public VoteCount unvote(@PathVariable Long questionId, Authentication auth) {
+    repository.deleteByQuestionIdAndVoterId(questionId, auth.getName());
+    return count(questionId);
   }
 
   @GetMapping("/count")
-  public VoteCount count(@PathVariable String roomId, @PathVariable String questionId) {
-    validate(roomId, questionId);
-    return new VoteCount(
-        roomId, questionId, repository.countByRoomIdAndQuestionId(roomId, questionId));
-  }
-
-  private static void validate(String roomId, String questionId) {
-    IdValidator.validId(roomId, "roomId");
-    IdValidator.validId(questionId, "questionId");
+  public VoteCount count(@PathVariable Long questionId) {
+    return new VoteCount(questionId, repository.countByQuestionId(questionId));
   }
 
   @ExceptionHandler(DataIntegrityViolationException.class)
@@ -62,5 +50,5 @@ public class QuestionVoteController {
         .body(Map.of("error", "vote was submitted concurrently"));
   }
 
-  public record VoteCount(String roomId, String questionId, long count) {}
+  public record VoteCount(Long questionId, long count) {}
 }
