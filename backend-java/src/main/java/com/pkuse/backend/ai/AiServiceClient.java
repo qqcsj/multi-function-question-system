@@ -26,6 +26,7 @@ public class AiServiceClient {
         String normalized = baseUrl.replaceAll("/+$", "");
         this.baseUri = URI.create(normalized + "/");
         this.httpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(3))
             .build();
     }
@@ -37,11 +38,11 @@ public class AiServiceClient {
             .build());
     }
 
-    public ResponseEntity<String> post(String path, String json) {
+    public ResponseEntity<String> post(String path, byte[] json) {
         return exchange(HttpRequest.newBuilder(baseUri.resolve(path))
             .timeout(REQUEST_TIMEOUT)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(json))
+            .POST(HttpRequest.BodyPublishers.ofByteArray(json))
             .build());
     }
 

@@ -22,22 +22,22 @@ public class AiController {
     }
 
     @PostMapping("/sensitive/check")
-    public ResponseEntity<String> checkSensitive(@RequestBody String json) {
+    public ResponseEntity<String> checkSensitive(@RequestBody byte[] json) {
         return client.post("api/v1/sensitive/check", json);
     }
 
     @PostMapping("/viewpoints/summarize")
-    public ResponseEntity<String> summarizeViewpoints(@RequestBody String json) {
+    public ResponseEntity<String> summarizeViewpoints(@RequestBody byte[] json) {
         return client.post("api/v1/viewpoints/summarize", json);
     }
 
     @PostMapping("/questions/merge")
-    public ResponseEntity<String> mergeQuestions(@RequestBody String json) {
+    public ResponseEntity<String> mergeQuestions(@RequestBody byte[] json) {
         return client.post("api/v1/questions/merge", json);
     }
 
     @PostMapping("/wordcloud/extract")
-    public ResponseEntity<String> extractWordcloud(@RequestBody String json) {
+    public ResponseEntity<String> extractWordcloud(@RequestBody byte[] json) {
         return client.post("api/v1/wordcloud/extract", json);
     }
 }
