@@ -48,7 +48,8 @@ public class RoomService {
                 username,
                 anonymous,
                 discussion,
-                visible));
+                visible,
+                validateCourseId(request.courseId())));
     addMember(room, username);
     return room;
   }
@@ -204,8 +205,24 @@ public class RoomService {
     return name;
   }
 
+  private static String validateCourseId(String courseId) {
+    if (courseId == null || courseId.isBlank()) {
+      return null;
+    }
+    if (courseId.length() > 64) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "courseId must be at most 64 characters");
+    }
+    return courseId;
+  }
+
   public record RoomCreationRequest(
-      String name, Integer modeCode, Boolean anonymous, Boolean discussion, Boolean visible) {}
+      String name,
+      Integer modeCode,
+      Boolean anonymous,
+      Boolean discussion,
+      Boolean visible,
+      String courseId) {}
 
   public record RoomJoinRequest(String code) {}
 

@@ -27,6 +27,7 @@
 | anonymous | Boolean | 是否匿名展示，缺省 false |
 | discussion | Boolean | 讨论区是否开放，缺省 true |
 | visible | Boolean | 回答是否公开，缺省 true |
+| courseId | String | 课程班 id，可空（仅 CLASSROOM 模式有意义） |
 
 ## RoomJoinRequest（加入房间请求体）
 
@@ -50,6 +51,7 @@
 | stateCode | int | 房间状态码 |
 | username | String | 创建者登录名 |
 | name | String | 房间名 |
+| courseId | String | 课程班 id，可空 |
 | anonymous | boolean | 是否匿名展示 |
 | discussion | boolean | 讨论区是否开放 |
 | visible | boolean | 回答是否公开 |
@@ -124,6 +126,45 @@
 | content | String | 内容 |
 | replyToId | Long | 回复目标消息 id，可空 |
 | createdAt | Instant | 创建时间（ISO-8601） |
+
+## VoteCount（点赞计数响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| questionId | Long | 问题消息 id |
+| count | long | 点赞数 |
+
+## ScoreRequest（记分请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| courseId | String | 课程班 id |
+| roomId | String | 房间 id |
+| questionId | String | 问题 id |
+| answerId | String | 回答 id |
+| studentId | String | 学生登录名 |
+| points | Integer | 分数，1-10 |
+
+## ScoreRecord（记分记录响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | Long | 记录自增主键 |
+| courseId | String | 课程班 id |
+| roomId | String | 房间 id |
+| questionId | String | 问题 id |
+| answerId | String | 回答 id |
+| studentId | String | 学生登录名 |
+| points | int | 分数 |
+| awardedAt | Instant | 记分时间（ISO-8601） |
+| awardedBy | String | 记分教师登录名，可空 |
+
+## StudentTotal（学生累计分响应体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| studentId | String | 学生登录名 |
+| totalPoints | int | 累计分 |
 
 ## ErrorBody（错误响应体）
 

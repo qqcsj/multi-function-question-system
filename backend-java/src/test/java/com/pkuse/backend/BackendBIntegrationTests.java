@@ -56,11 +56,10 @@ class BackendBIntegrationTests {
 
   @Test
   void oneVoterCountsOnlyOncePerQuestion() {
-    String room = "room-test-vote";
-    votes.saveAndFlush(new QuestionVote(room, "q1", "student-1"));
-    votes.saveAndFlush(new QuestionVote(room, "q1", "student-2"));
-    assertEquals(2, votes.countByRoomIdAndQuestionId(room, "q1"));
-    assertEquals(1, votes.deleteByRoomIdAndQuestionIdAndVoterId(room, "q1", "student-1"));
-    assertEquals(1, votes.countByRoomIdAndQuestionId(room, "q1"));
+    votes.saveAndFlush(new QuestionVote(1L, "student-1"));
+    votes.saveAndFlush(new QuestionVote(1L, "student-2"));
+    assertEquals(2, votes.countByQuestionId(1L));
+    assertEquals(1, votes.deleteByQuestionIdAndVoterId(1L, "student-1"));
+    assertEquals(1, votes.countByQuestionId(1L));
   }
 }

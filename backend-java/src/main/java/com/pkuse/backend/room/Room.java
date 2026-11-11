@@ -33,6 +33,9 @@ public class Room {
   @Column(nullable = false, length = 64)
   private String name;
 
+  @Column(name = "course_id", length = 64)
+  private String courseId;
+
   @Column(nullable = false)
   private boolean anonymous;
 
@@ -58,7 +61,8 @@ public class Room {
       String username,
       boolean anonymous,
       boolean discussion,
-      boolean visible) {
+      boolean visible,
+      String courseId) {
     this.name = name;
     this.code = code;
     this.modeCode = mode.getCode();
@@ -67,6 +71,7 @@ public class Room {
     this.anonymous = anonymous;
     this.discussion = discussion;
     this.visible = visible;
+    this.courseId = courseId;
     this.createdAt = Instant.now();
   }
 

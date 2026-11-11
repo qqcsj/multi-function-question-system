@@ -46,6 +46,12 @@ public class MessageService {
         MessageType.getByCode(request.typeCode())
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid type code"));
+    if (type == MessageType.ANSWER
+        && request.replyToId() != null
+        && messageRepository.existsByUsernameAndTypeCodeAndReplyToId(
+            username, type.getCode(), request.replyToId())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "already answered this question");
+    }
     Message message =
         messageRepository.save(
             new Message(

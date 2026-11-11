@@ -26,7 +26,7 @@
 - 注：课堂模式只有教师可以创建，其余模式对权限不做要求
 - 发送 `POST /api/rooms/create`，请求体为 `RoomCreationRequest`。
 - 权限：`CLASSROOM` 模式仅 `TEACHER` 可创建；`LECTURE`、`GROUP` 模式任意已登录角色可创建。
-- `anonymous` / `discussion` / `visible` 可选，缺省分别为 `false` / `true` / `true`。
+- `anonymous` / `discussion` / `visible` 可选，缺省分别为 `false` / `true` / `true`；`courseId` 可选（课程班 id，仅 CLASSROOM 模式有意义）。
 - 成功：`201 Created`，响应体为 `Room`；创建者自动加入该房间。
 - 失败：`400 Bad Request`（name 或 modeCode 不合法）或 `403 Forbidden`（无创建权限）。
 
@@ -64,7 +64,23 @@
 
 - `POST /api/rooms/{roomId}/messages`，请求体 `MessageSendRequest`：仅房间成员可发；成功返回 `201 Created` + `Message`，并通过 WebSocket 向房间内全体用户广播 `{"type":"message","data":{"id","typeCode","content","replyToId","displayName"}}`。
 - 广播按房间设置匿名：匿名房间 `displayName` 为 `匿名`，非匿名房间为作者真实 `displayName`；存储始终记录真实 `username`（供教师/创建者后台查询）。
-- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）。
+- `type=ANSWER` 且带 `replyToId` 时校验「每题一答」：同一用户对同一问题重复回答返回 `409 Conflict`。
+- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）、`409 Conflict`（重复回答）。
+
+## 点赞
+
+- `PUT /api/questions/{questionId}/vote`：点赞（投票者取当前登录用户）；同一用户对同一问题至多一票，重复点赞幂等；返回 `VoteCount`。
+- `DELETE /api/questions/{questionId}/vote`：取消点赞；返回 `VoteCount`。
+- `GET /api/questions/{questionId}/votes/count`：查询点赞数，返回 `VoteCount`。
+- 失败：并发重复投票返回 `409 Conflict`（`{"error":"vote was submitted concurrently"}`）。
+
+## 加分
+
+- `POST /api/scores`，请求体 `ScoreRequest`：给一条回答记 1-10 分；同一 `(courseId, roomId, questionId, answerId)` 只能记一次；成功 `201 Created` + `ScoreRecord`。
+- `GET /api/courses/{courseId}/scores/records`：返回该课程班逐条记分记录（`List<ScoreRecord>`）。
+- `GET /api/courses/{courseId}/scores`：按学生汇总累计分（`List<StudentTotal>`）。
+- `GET /api/courses/{courseId}/scores/export`：下载该课程班 UTF-8 CSV 成绩表。
+- 失败：重复记分返回 `409 Conflict`（`{"error":"answer has already been scored"}`）。
 
 ## 房间成员与当前房间
 
@@ -83,6 +99,7 @@
 - 例：`409 Conflict` 时响应体为 `{"status": 409, "error": "Conflict", "reason": "..."}`。
 - 各接口「失败」小节列出的状态码均按此格式返回，`reason` 为服务端给出的具体原因。
 - 注意：Spring Security 的鉴权失败（未登录 401、无权限 403）由框架处理，走的是框架默认错误体，不是 `ErrorBody`。
+- 注意：`ScoreController`、`QuestionVoteController` 的业务错误（如重复记分/重复点赞的 409）返回简化体 `{"error": "..."}`，不是 `ErrorBody`。
 
 ## WebSocket
 

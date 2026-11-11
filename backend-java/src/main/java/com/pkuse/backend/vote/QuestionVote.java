@@ -12,27 +12,21 @@ import jakarta.persistence.UniqueConstraint;
 @Table(
     name = "question_votes",
     uniqueConstraints =
-        @UniqueConstraint(
-            name = "uk_question_voter",
-            columnNames = {"room_id", "question_id", "voter_id"}))
+        @UniqueConstraint(name = "uk_question_voter", columnNames = {"question_id", "voter_id"}))
 public class QuestionVote {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(name = "room_id", nullable = false, length = 64)
-  private String roomId;
-
-  @Column(name = "question_id", nullable = false, length = 64)
-  private String questionId;
+  @Column(name = "question_id", nullable = false)
+  private Long questionId;
 
   @Column(name = "voter_id", nullable = false, length = 64)
   private String voterId;
 
   protected QuestionVote() {}
 
-  public QuestionVote(String roomId, String questionId, String voterId) {
-    this.roomId = roomId;
+  public QuestionVote(Long questionId, String voterId) {
     this.questionId = questionId;
     this.voterId = voterId;
   }
@@ -41,11 +35,7 @@ public class QuestionVote {
     return id;
   }
 
-  public String getRoomId() {
-    return roomId;
-  }
-
-  public String getQuestionId() {
+  public Long getQuestionId() {
     return questionId;
   }
 
