@@ -20,6 +20,7 @@ interface ClassroomRoomRepository extends JpaRepository<ClassroomRoom, String> {
 
 interface ClassroomQuestionRepository extends JpaRepository<ClassroomQuestion, String> {
     Optional<ClassroomQuestion> findFirstByRoomIdOrderByCreatedAtDesc(String roomId);
+    List<ClassroomQuestion> findByRoomIdOrderByCreatedAtAsc(String roomId);
     boolean existsByRoomIdAndOpenTrue(String roomId);
 }
 
@@ -30,6 +31,10 @@ interface ClassroomAnswerRepository extends JpaRepository<ClassroomAnswer, Strin
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from ClassroomAnswer a where a.id = :id")
     Optional<ClassroomAnswer> findByIdForScoring(@Param("id") String id);
+}
+
+interface RoomAudienceQuestionRepository extends JpaRepository<RoomAudienceQuestion, String> {
+    List<RoomAudienceQuestion> findByRoomIdOrderByCreatedAtAsc(String roomId);
 }
 
 interface RoomMemberRepository extends JpaRepository<RoomMember, Long> {

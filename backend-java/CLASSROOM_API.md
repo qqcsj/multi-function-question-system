@@ -12,7 +12,7 @@
 
 ## 数据关系
 
-`CourseClass` 是一学期的一门课程班；一个课程班有多个 `ClassroomRoom`。学生加入房间后才有该房间的读取、回答权限。房间中可依次发布多个问题，但同一时刻最多有一个开放作答的问题。一个学生对一个问题最多提交一条 `ClassroomAnswer`。加分记录通过 `answerId` 关联真实回答和学生。
+`CourseClass` 是一学期的一门课程班；一个课程班有多个 `ClassroomRoom`。房间的 `mode` 分为 `ANSWER`（回答房间）和 `QUESTION`（提问房间）；旧房间默认视为 `ANSWER`。学生加入房间后才有该房间的读取和提交权限。回答房间可依次发布多个教师题目，同一时刻最多有一个开放作答的问题，每名学生对每题最多提交一条回答；加分记录通过 `answerId` 关联真实回答和学生。提问房间由学生提交问题，可以提交多条，不走回答加分流程。
 
 服务端生成课程、房间、问题、回答 ID；前端应使用响应中的 ID，不自行编造。房号 `code` 是给学生加入用的六位字符串，不等于房间 ID。
 
@@ -23,7 +23,7 @@
 | `GET /api/courses` | 无 | 当前教师创建的课程班数组；页面刷新后可恢复选择 |
 | `POST /api/courses` | `{"name":"软件工程","term":"2026-fall"}` | 201；课程班对象，含 `id`、`name`、`term`、`teacherId` |
 | `GET /api/courses/{courseId}/rooms` | 无 | 该课程的房间数组；会核对课程教师 |
-| `POST /api/courses/{courseId}/rooms` | `{}` 或空请求体 | 201；房间对象，含 `id`、`courseId`、六位 `code`、`open` |
+| `POST /api/courses/{courseId}/rooms` | `{"mode":"ANSWER"}` 或 `{"mode":"QUESTION"}`；省略时为 `ANSWER` | 201；房间对象，含 `id`、`courseId`、六位 `code`、`mode`、`open` |
 | `PATCH /api/rooms/{roomId}/close` | `{}` 或空请求体 | 关闭房间与当前开放问题；关闭后不能新提交回答 |
 | `POST /api/rooms/{roomId}/questions` | `{"content":"什么是可验证需求？","anonymousToStudents":true,"visibleToStudents":false}` | 201；问题对象，含 `id`、`roomId`、`content`、两个展示开关、`open`、`createdAt` |
 | `PATCH /api/questions/{questionId}/answering` | `{"open":false}` | 结束作答；目前不支持重新开放 |
@@ -41,6 +41,7 @@
 | --- | --- | --- |
 | `POST /api/rooms/join` | `{"code":"123456"}` | 房间对象；同一学生重复加入不重复创建成员记录 |
 | `POST /api/questions/{questionId}/answers` | `{"content":"应有明确验收条件"}` | 201；回答对象，含 `id`、`questionId`、`studentId`、`content`、`createdAt`。`studentId` 取自登录身份，不能由请求指定；重复回答返回 409 |
+| `POST /api/rooms/{roomId}/audience-questions` | `{"content":"怎样让更多同学参与？"}` | 201；只限提问房间，每名学生可提多个问题；敏感词检测命中返回 422，未保存 |
 | `GET /api/courses/{courseId}/scores/me` | 无 | 当前登录学生查看本人的按题评分明细与总分；不能在请求中指定其他学生 ID |
 
 ## 教师与学生共用的读取接口
@@ -50,6 +51,7 @@
 | `GET /api/rooms/{roomId}` | 房间对象；教师须拥有课程，学生须已加入房间 |
 | `GET /api/rooms/{roomId}/questions/current` | 最新问题对象；没有问题时返回 404 |
 | `GET /api/questions/{questionId}/answers` | 回答数组，每项含 `id`、`content`、`authorName`、`own`、`createdAt`。教师看到全部及真实作者；学生总能看到自己的回答，其他人的回答须等教师公开；开启匿名时，其他学生看到“匿名同学 01”等名称 |
+| `GET /api/rooms/{roomId}/audience-questions` | 提问房间学生问题列表；学生看到自己为“我”、其他人为“同学” |
 
 ## 最短联调顺序
 

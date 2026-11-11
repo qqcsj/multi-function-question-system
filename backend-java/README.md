@@ -59,4 +59,4 @@ cd backend-java
 
 ## Python AI 服务联调
 
-Java 后端现提供敏感词检测、观点归纳、问题合并和词云的转发接口，前端通过 Java 调用，不直接连接 Python 服务。默认 Python 地址为 `http://localhost:8000`，可用 `AI_SERVICE_BASE_URL` 覆盖。路径、JSON 格式、权限和错误处理见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。目前只完成接口调用链，尚未在课堂业务操作中自动触发 AI。
+Java 后端通过 Python AI 服务提供四项能力：学生提交回答或提问时自动检测敏感词；回答房间按当前题目的全部回答生成关键词、归纳观点；提问房间按全部学生提问汇总相似问题。前端只请求 Java。默认 Python 地址为 `http://localhost:8000`，可用 `AI_SERVICE_BASE_URL` 覆盖。路径、JSON 格式、权限和错误处理见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。

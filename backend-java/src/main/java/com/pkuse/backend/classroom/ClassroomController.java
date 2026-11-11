@@ -1,5 +1,6 @@
 package com.pkuse.backend.classroom;
 
+import com.pkuse.backend.ai.AnswerModerationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,13 +16,18 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
 public class ClassroomController {
     private final ClassroomService service;
+    private final AnswerModerationService moderation;
 
-    ClassroomController(ClassroomService service) { this.service = service; }
+    ClassroomController(ClassroomService service, AnswerModerationService moderation) {
+        this.service = service;
+        this.moderation = moderation;
+    }
 
     @GetMapping("/me")
     public Me me(Authentication auth) {
@@ -50,10 +56,12 @@ public class ClassroomController {
 
     @PostMapping("/courses/{courseId}/rooms")
     public ResponseEntity<ClassroomRoom> createRoom(@PathVariable String courseId,
+                                                    @RequestBody(required = false) CreateRoom request,
                                                     Authentication auth) {
         requireTeacher(auth);
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(service.createRoom(courseId, auth.getName()));
+            .body(service.createRoom(courseId, auth.getName(),
+                request == null || request.mode() == null ? "ANSWER" : request.mode()));
     }
 
     @PostMapping("/rooms/join")
@@ -65,6 +73,27 @@ public class ClassroomController {
     @GetMapping("/rooms/{roomId}")
     public ClassroomRoom room(@PathVariable String roomId, Authentication auth) {
         return service.room(roomId, auth.getName(), isTeacher(auth));
+    }
+
+    @PostMapping("/rooms/{roomId}/audience-questions")
+    public ResponseEntity<?> submitAudienceQuestion(@PathVariable String roomId,
+            @RequestBody SubmitAnswer request, Authentication auth) {
+        requireStudent(auth);
+        service.validateAudienceQuestion(roomId, auth.getName(), request.content());
+        var result = moderation.check(request.content().trim());
+        if (result.blocked()) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(Map.of("error", "sensitive_content", "matched", result.matched()));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .header("X-AI-Moderation", result.unavailable() ? "unavailable" : "checked")
+            .body(service.submitAudienceQuestion(roomId, auth.getName(), request.content()));
+    }
+
+    @GetMapping("/rooms/{roomId}/audience-questions")
+    public List<ClassroomService.AudienceQuestionView> audienceQuestions(@PathVariable String roomId,
+                                                                           Authentication auth) {
+        return service.listAudienceQuestions(roomId, auth.getName(), isTeacher(auth));
     }
 
     @PatchMapping("/rooms/{roomId}/close")
@@ -105,10 +134,17 @@ public class ClassroomController {
     }
 
     @PostMapping("/questions/{questionId}/answers")
-    public ResponseEntity<ClassroomAnswer> submitAnswer(@PathVariable String questionId,
+    public ResponseEntity<?> submitAnswer(@PathVariable String questionId,
             @RequestBody SubmitAnswer request, Authentication auth) {
         requireStudent(auth);
+        service.validateAnswerSubmission(questionId, auth.getName(), request.content());
+        var result = moderation.check(request.content().trim());
+        if (result.blocked()) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(Map.of("error", "sensitive_content", "matched", result.matched()));
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
+            .header("X-AI-Moderation", result.unavailable() ? "unavailable" : "checked")
             .body(service.submitAnswer(questionId, auth.getName(), request.content()));
     }
 
@@ -141,6 +177,7 @@ public class ClassroomController {
 
     public record Me(String userId, String role) {}
     public record CreateCourse(String name, String term) {}
+    public record CreateRoom(String mode) {}
     public record JoinRoom(String code) {}
     public record CreateQuestion(String content, boolean anonymousToStudents,
                                  boolean visibleToStudents) {}

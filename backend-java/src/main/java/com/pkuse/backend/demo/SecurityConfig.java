@@ -20,6 +20,8 @@ public class SecurityConfig {
                 .requestMatchers("/login", "/css/**", "/js/**").permitAll()
                 .requestMatchers("/api/ai/v1/viewpoints/summarize", "/api/ai/v1/questions/merge")
                 .hasRole("TEACHER")
+                .requestMatchers("/api/ai/v1/questions/*/viewpoints", "/api/ai/v1/rooms/*/questions/merge")
+                .hasRole("TEACHER")
                 .requestMatchers("/api/courses/*/scores/me").hasRole("STUDENT")
                 .requestMatchers("/api/scores", "/api/answers/*/score", "/api/courses/*/scores",
                     "/api/courses/*/scores/**", "/api/courses", "/api/courses/*/rooms")
