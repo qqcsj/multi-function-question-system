@@ -56,3 +56,7 @@ cd backend-java
 - 已运行 Gradle 测试，并验证加分、累计查询、CSV 导出和点赞接口。
 - 新课堂链路使用真实保存的课程、房间、问题、回答数据，但登录账号仍是临时演示账号；后端 A 的正式用户体系和前端 A 页面尚未接入。CSV 中的 `studentName` 当前暂用登录名。AI 任务调度尚未实现。
 - 原 `POST /api/scores` 手填 ID 接口仅供 `admin` 在 `course-1` 旧演示页使用，正式课堂联调请使用 `POST /api/answers/{answerId}/score`。
+
+## Python AI 服务联调
+
+Java 后端现提供敏感词检测、观点归纳、问题合并和词云的转发接口，前端通过 Java 调用，不直接连接 Python 服务。默认 Python 地址为 `http://localhost:8000`，可用 `AI_SERVICE_BASE_URL` 覆盖。路径、JSON 格式、权限和错误处理见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。目前只完成接口调用链，尚未在课堂业务操作中自动触发 AI。

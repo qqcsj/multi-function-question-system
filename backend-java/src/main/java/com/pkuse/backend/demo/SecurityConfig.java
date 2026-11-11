@@ -18,6 +18,8 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/css/**", "/js/**").permitAll()
+                .requestMatchers("/api/ai/v1/viewpoints/summarize", "/api/ai/v1/questions/merge")
+                .hasRole("TEACHER")
                 .requestMatchers("/api/courses/*/scores/me").hasRole("STUDENT")
                 .requestMatchers("/api/scores", "/api/answers/*/score", "/api/courses/*/scores",
                     "/api/courses/*/scores/**", "/api/courses", "/api/courses/*/rooms")
