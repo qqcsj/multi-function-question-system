@@ -27,19 +27,12 @@
 | anonymous | Boolean | 是否匿名展示，缺省 false |
 | discussion | Boolean | 讨论区是否开放，缺省 true |
 | visible | Boolean | 回答是否公开，缺省 true |
-| courseId | String | 课程班 id，可空（仅 CLASSROOM 模式有意义） |
 
 ## RoomJoinRequest（加入房间请求体）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | code | String | 6 位房号，非空 |
-
-## RoomCode（房间房号响应体）
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| code | String | 6 位房号，房间结束后为 null |
 
 ## Room（房间响应体）
 
@@ -51,7 +44,6 @@
 | stateCode | int | 房间状态码 |
 | username | String | 创建者登录名 |
 | name | String | 房间名 |
-| courseId | String | 课程班 id，可空 |
 | anonymous | boolean | 是否匿名展示 |
 | discussion | boolean | 讨论区是否开放 |
 | visible | boolean | 回答是否公开 |
@@ -64,7 +56,7 @@
 | --- | --- | --- |
 | message | String | 退出结果提示 |
 
-## UpdateResult（更新成功响应体）
+## UpdateResult（房间设置更新成功响应体）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -101,12 +93,6 @@
 | discussion | Boolean | null 沿用旧值 |
 | visible | Boolean | null 沿用旧值 |
 
-## StateUpdateRequest（更新房间状态请求体）
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| stateCode | Integer | 房间状态码，必填，取值见 stateCode 表 |
-
 ## MessageSendRequest（发送消息请求体）
 
 | 字段 | 类型 | 说明 |
@@ -117,54 +103,32 @@
 
 ## Message（消息响应体）
 
+> 用于 `POST /api/rooms/{roomId}/messages` 的单个响应（含真实 `username`，仅返回给消息发送者本人）。
+
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | Long | 消息自增主键 |
 | roomId | Long | 所属房间 id |
-| username | String | 作者真实登录名（匿名仅影响广播展示，不影响存储） |
+| username | String | 作者真实登录名 |
 | typeCode | int | 消息类型码 |
 | content | String | 内容 |
 | replyToId | Long | 回复目标消息 id，可空 |
 | createdAt | Instant | 创建时间（ISO-8601） |
 
-## VoteCount（点赞计数响应体）
+## MessageView（问题/回答/讨论列表元素响应体）
+
+> 用于 `GET /api/rooms/{roomId}/questions`、`GET /api/rooms/{roomId}/questions/{questionId}/answers` 与 `GET /api/rooms/{roomId}/discussions` 的列表元素；按房间匿名状态与请求者身份决定是否暴露真实身份。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| questionId | Long | 问题消息 id |
-| count | long | 点赞数 |
-
-## ScoreRequest（记分请求体）
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| courseId | String | 课程班 id |
-| roomId | String | 房间 id |
-| questionId | String | 问题 id |
-| answerId | String | 回答 id |
-| studentId | String | 学生登录名 |
-| points | Integer | 分数，1-10 |
-
-## ScoreRecord（记分记录响应体）
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| id | Long | 记录自增主键 |
-| courseId | String | 课程班 id |
-| roomId | String | 房间 id |
-| questionId | String | 问题 id |
-| answerId | String | 回答 id |
-| studentId | String | 学生登录名 |
-| points | int | 分数 |
-| awardedAt | Instant | 记分时间（ISO-8601） |
-| awardedBy | String | 记分教师登录名，可空 |
-
-## StudentTotal（学生累计分响应体）
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| studentId | String | 学生登录名 |
-| totalPoints | int | 累计分 |
+| id | Long | 消息自增主键 |
+| roomId | Long | 所属房间 id |
+| typeCode | int | 消息类型码 |
+| content | String | 内容 |
+| replyToId | Long | 回复目标消息 id，可空 |
+| createdAt | Instant | 创建时间（ISO-8601） |
+| displayName | String | 展示名：匿名房间普通成员为 `匿名`，匿名房间教师/创建者为 `匿名(真实显示名)`，非匿名房间为真实显示名 |
+| username | String | 作者真实登录名；仅房间创建者/教师/管理员可见，普通成员为 null |
 
 ## ErrorBody（错误响应体）
 

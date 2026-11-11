@@ -28,8 +28,10 @@ public class SecurityConfig {
                     .requestMatchers(
                         "/api/scores", "/api/courses/*/scores", "/api/courses/*/scores/**")
                     .hasRole("TEACHER")
+                    .requestMatchers("/api/**")
+                    .authenticated()
                     .anyRequest()
-                    .authenticated())
+                    .permitAll())
         .exceptionHandling(
             handling ->
                 handling.authenticationEntryPoint(

@@ -3,6 +3,7 @@ package com.pkuse.backend.ws;
 import java.io.IOException;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -66,13 +67,33 @@ public class RoomConnectionRegistry {
     }
     TextMessage message = new TextMessage(payload);
     for (WebSocketSession session : sessions) {
-      try {
-        session.sendMessage(message);
-      } catch (IOException | IllegalStateException ex) {
-        sessions.remove(session);
-        sessionRooms.remove(session);
-        closeQuietly(session);
+      send(sessions, session, message);
+    }
+  }
+
+  public void broadcastPerUser(Long roomId, Function<String, String> payloadFor) {
+    Set<WebSocketSession> sessions = roomSessions.get(roomId);
+    if (sessions == null || sessions.isEmpty()) {
+      return;
+    }
+    for (WebSocketSession session : sessions) {
+      String username =
+          (String) session.getAttributes().get(WsHandshakeInterceptor.USERNAME_ATTRIBUTE);
+      String payload = payloadFor.apply(username);
+      if (payload == null) {
+        continue;
       }
+      send(sessions, session, new TextMessage(payload));
+    }
+  }
+
+  private void send(Set<WebSocketSession> sessions, WebSocketSession session, TextMessage message) {
+    try {
+      session.sendMessage(message);
+    } catch (IOException | IllegalStateException ex) {
+      sessions.remove(session);
+      sessionRooms.remove(session);
+      closeQuietly(session);
     }
   }
 
