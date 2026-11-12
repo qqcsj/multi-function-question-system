@@ -44,20 +44,19 @@ class Handler(SimpleHTTPRequestHandler):
         if urlsplit(self.path).path.startswith('/api/') or urlsplit(self.path).path in ('/login', '/logout'):
             try:
                 length=int(self.headers.get('Content-Length', 0))
-                ai_request = urlsplit(self.path).path.startswith('/api/ai/v1/')
-                if length > (1048576 if ai_request else 32768):
+                if length > 32768:
                     self.send_error(413); return
                 headers={k:self.headers[k] for k in ('Content-Type','Authorization','X-Classroom-Token','Cookie','X-CSRF-TOKEN','X-XSRF-TOKEN') if k in self.headers}
                 data=self.rfile.read(length) if length else None
                 req=Request(self.server.backend+self.path, data=data, headers=headers, method=self.command)
                 try:
-                    response=build_opener(ProxyHandler({}), NoRedirect).open(req, timeout=40 if ai_request else 10)
+                    response=build_opener(ProxyHandler({}), NoRedirect).open(req, timeout=10)
                 except HTTPError as e:
                     response=e
                 with response:
                     body=response.read()
                     self.send_response(response.code)
-                    for key in ('Content-Type','Content-Disposition','X-AI-Moderation'):
+                    for key in ('Content-Type','Content-Disposition'):
                         if response.headers.get(key):self.send_header(key,response.headers[key])
                     for cookie in response.headers.get_all('Set-Cookie', []):
                         self.send_header('Set-Cookie', cookie)

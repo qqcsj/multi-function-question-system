@@ -48,6 +48,32 @@
 - `PUT /api/rooms/{roomId}/settings`，请求体 `RoomSettingsRequest`：仅房间创建者可改；字段为 null 时沿用旧值；成功返回 `UpdateResult`，并通过 WebSocket 向房间内全体用户（含房主）广播 `{"type":"room_settings","data":<RoomSettings>}`。
 - 失败：`403 Forbidden`（非成员或非创建者）或 `404 Not Found`（房间不存在）。
 
+## 发消息
+
+- `POST /api/rooms/{roomId}/messages`，请求体 `MessageSendRequest`：仅房间成员可发；成功返回 `201 Created` + `Message`，并通过 WebSocket 向房间内全体用户广播 `{"type":"message","data":{"id","typeCode","content","replyToId","displayName"}}`。
+- 广播按房间匿名设置（按接收者差异化）：匿名房间普通成员收到 `displayName=匿名`，教师/创建者/管理员收到 `匿名(真实显示名)`；非匿名房间收到真实 `displayName`。存储始终记录真实 `username`。
+- 发消息前做敏感词检测：命中敏感词返回 `422 Unprocessable Entity`（reason 为 `sensitive content`），不落库、不广播；AI 服务不可用时放行落库。
+- `type=ANSWER` 且带 `replyToId` 时校验「每题一答」：同一用户对同一问题重复回答返回 `409 Conflict`。
+- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）、`409 Conflict`（重复回答）、`422 Unprocessable Entity`（敏感内容）。
+
+## 获取房间问题
+
+- `GET /api/rooms/{roomId}/questions` → 返回该房间全部问题消息（`typeCode=QUESTION` 的 `List<MessageView>`，按创建顺序升序）；仅房间成员可读。
+- 身份按房间匿名状态返回：匿名房间普通成员 `displayName` 为 `匿名` 且 `username` 为 null；房间创建者/教师/管理员 `displayName` 为 `匿名(真实显示名)` 且 `username` 为真实登录名；非匿名房间 `displayName` 为真实显示名（`username` 仍仅创建者/教师/管理员可见）。
+- 失败：`403 Forbidden`（非成员）或 `404 Not Found`（房间不存在）。
+
+## 获取问题回答
+
+- `GET /api/rooms/{roomId}/questions/{questionId}/answers` → 返回某条问题下全部回答（`typeCode=ANSWER` 且 `replyToId=questionId` 的 `List<MessageView>`，按创建顺序升序）；仅房间成员可读。
+- 身份按房间匿名状态返回（同「获取房间问题」）。
+- 失败：`403 Forbidden`（非成员）、`404 Not Found`（房间不存在或问题不存在/不是该房间的问题）。
+
+## 获取讨论区消息
+
+- `GET /api/rooms/{roomId}/discussions` → 返回该房间全部讨论消息（`typeCode=DISCUSSION` 的 `List<MessageView>`，按创建顺序升序）；仅房间成员可读。
+- 身份按房间匿名状态返回（同「获取房间问题」）。
+- 失败：`403 Forbidden`（非成员）或 `404 Not Found`（房间不存在）。
+
 ## 房间成员与当前房间
 
 - `room_members` 是追加式的历史记录，用户退出房间也不删除条目（用于历史查询与后续分数存储）。

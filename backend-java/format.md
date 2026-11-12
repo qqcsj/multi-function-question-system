@@ -93,6 +93,43 @@
 | discussion | Boolean | null 沿用旧值 |
 | visible | Boolean | null 沿用旧值 |
 
+## MessageSendRequest（发送消息请求体）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| typeCode | Integer | 消息类型码，必填，取值见 typeCode 表 |
+| content | String | 内容，非空、长度 ≤500 |
+| replyToId | Long | 回复目标消息 id（回答指向问题），可空 |
+
+## Message（消息响应体）
+
+> 用于 `POST /api/rooms/{roomId}/messages` 的单个响应（含真实 `username`，仅返回给消息发送者本人）。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | Long | 消息自增主键 |
+| roomId | Long | 所属房间 id |
+| username | String | 作者真实登录名 |
+| typeCode | int | 消息类型码 |
+| content | String | 内容 |
+| replyToId | Long | 回复目标消息 id，可空 |
+| createdAt | Instant | 创建时间（ISO-8601） |
+
+## MessageView（问题/回答/讨论列表元素响应体）
+
+> 用于 `GET /api/rooms/{roomId}/questions`、`GET /api/rooms/{roomId}/questions/{questionId}/answers` 与 `GET /api/rooms/{roomId}/discussions` 的列表元素；按房间匿名状态与请求者身份决定是否暴露真实身份。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | Long | 消息自增主键 |
+| roomId | Long | 所属房间 id |
+| typeCode | int | 消息类型码 |
+| content | String | 内容 |
+| replyToId | Long | 回复目标消息 id，可空 |
+| createdAt | Instant | 创建时间（ISO-8601） |
+| displayName | String | 展示名：匿名房间普通成员为 `匿名`，匿名房间教师/创建者为 `匿名(真实显示名)`，非匿名房间为真实显示名 |
+| username | String | 作者真实登录名；仅房间创建者/教师/管理员可见，普通成员为 null |
+
 ## ErrorBody（错误响应体）
 
 `AuthExceptionHandler`、`RoomExceptionHandler`、`UserExceptionHandler` 在业务异常（`ResponseStatusException`）下统一返回此结构。
@@ -120,3 +157,11 @@
 | 0 | NOT_STARTED（未开始） |
 | 1 | IN_PROGRESS（进行中） |
 | 2 | ENDED（已结束） |
+
+## typeCode 取值
+
+| code | 含义 |
+| --- | --- |
+| 0 | DISCUSSION（讨论） |
+| 1 | ANSWER（回答） |
+| 2 | QUESTION（问题） |
