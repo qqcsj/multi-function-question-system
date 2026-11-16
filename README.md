@@ -2,7 +2,15 @@
 
 2026 秋季软件工程课程项目，支持课堂问答、讲座提问与小组讨论。
 
+【11.17更新】
 在 Windows 上准备依赖并复现课堂与 AI 测试，请见 [本地测试环境](./TESTING.md)。
+
+修改了build.grandle，不需要手动复制前端文件
+
+'TESTING.md': 环境准备
+'start_frontend.ps1': 运行入口，执行 Python 自动测试、构建 Java，再启动联调
+'classroomm-e2e.cjs': 用 Chrome 自动操作教师和学生页面，并检查接口和 CSV
+'classroom-test-data.json': 测试账号、房间名、题目、回答、预期分数和敏感词样例
 
 ## 集成状态
 
