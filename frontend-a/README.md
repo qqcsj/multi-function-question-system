@@ -10,6 +10,14 @@
 
 团队接口入口说明见 [TEAM-INTEGRATION.md](TEAM-INTEGRATION.md)，AI 功能与联调步骤见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。
 
+## 课堂成绩页（issue #21，前端 B）
+
+`/`（index.html）课堂模式房间侧边导航的「课堂成绩」页由前端 B 交付：
+
+- 教师：总分榜（已作答但未加分的学生按 0 分列出）、按题明细、未评分回答列表（可直接评分）、CSV 导出。数据来自 `GET /api/courses/{courseId}/scores/records` 与 `GET /api/courses/{courseId}/scores`，进入页面时自动加载。
+- 学生：「我的成绩」（总分 + 按题明细 + 待评分条数），按约定接口 `GET /api/courses/{courseId}/scores/mine` 实现。该接口后端尚未提供（见 [缺口清单](backend-api-requirements.md)第 9 条，issue #19），返回 403/404 时页面降级为提示，不影响其他功能。
+- 成绩按课程班 ID 归档，教师与学生需填写同一个课程班 ID。
+
 ## 在 VS Code 启动前端
 
 仓库根目录终端：
