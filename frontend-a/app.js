@@ -524,6 +524,12 @@ function scoresSection() {
 }
 
 /* ---------- 成绩页（教师总览 / 学生自查） ---------- */
+function requireCourseId() {
+  const courseId = state.courseId.trim();
+  if (!courseId) throw new Error('请先填写并保存课程班 ID');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) throw new Error('课程班 ID 只能是字母数字下划线或连字符');
+  return courseId;
+}
 const questionContent = (qid) => state.messages.find((m) => String(m.id) === String(qid))?.content;
 const answerExcerpt = (aid) => {
   const a = state.messages.find((m) => String(m.id) === String(aid));
@@ -637,9 +643,8 @@ async function loadScoreData() {
 }
 
 async function loadMyScores() {
-  const courseId = state.courseId.trim();
-  if (!courseId) return toast('请先填写并保存课程班 ID');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) return toast('课程班 ID 只能是字母数字下划线或连字符');
+  let courseId;
+  try { courseId = requireCourseId(); } catch (err) { return toast(err.message); }
   const d = state.scoreData;
   d.mine = null;
   d.mineError = '';
@@ -826,9 +831,7 @@ async function reopen() {
 }
 
 async function score(answerId, student, points) {
-  const courseId = state.courseId.trim();
-  if (!courseId) throw new Error('请先填写课程班 ID');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) throw new Error('课程班 ID 只能是字母数字下划线或连字符');
+  const courseId = requireCourseId();
   if (!student || !/^[A-Za-z0-9_-]{1,64}$/.test(student)) throw new Error('学生登录名不能为空，且只能是字母数字下划线');
   await api('/api/scores', { method: 'POST', body: {
     courseId, roomId: String(state.room.id), questionId: String(state.messages.find((m) => String(m.id) === String(answerId))?.replyToId ?? ''),
