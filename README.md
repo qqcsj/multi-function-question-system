@@ -7,10 +7,20 @@
 
 修改了build.grandle，不需要手动复制前端文件
 
-'TESTING.md': 环境准备
-'start_frontend.ps1': 运行入口，执行 Python 自动测试、构建 Java，再启动联调
-'classroomm-e2e.cjs': 用 Chrome 自动操作教师和学生页面，并检查接口和 CSV
-'classroom-test-data.json': 测试账号、房间名、题目、回答、预期分数和敏感词样例
+`TESTING.md`: 环境准备
+`start_frontend.ps1`: 运行入口，执行 Python 自动测试、构建 Java，再启动联调
+`classroomm-e2e.cjs`: 用 Chrome 自动操作教师和学生页面，并检查接口和 CSV
+`classroom-test-data.json`: 测试账号、房间名、题目、回答、预期分数和敏感词样例
+
+### 测试：
+```
+Set-Location '<您的目录>\multi-function-question-system-main'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-classroom-test.ps1
+```
+### 运行：
+```
+.\gradlew.bat bootRun --args="--server.address=127.0.0.1 --server.port=8080"
+```
 
 ## 集成状态
 
