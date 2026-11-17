@@ -6,3 +6,9 @@ classroom-work/
 frontend-a/__pycache__/
 
 /integration/team-backend/
+
+# Generated test artifacts and Python caches
+tests/*.png
+tests/*-result.json
+**/__pycache__/
+*.pyc

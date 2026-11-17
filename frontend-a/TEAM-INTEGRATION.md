@@ -31,6 +31,6 @@
 
 ## 验证
 
-`node tests/team-acceptance.cjs`（可通过 CLASSROOM_URL 指定地址）；真实教师/学生独立会话。结果写入 tests/team-acceptance-result.json，记录未修改的后端基准及能力限制。此前基于新增历史接口的验收结论已由本次结果替换，不适用于完整历史题目验收。
+历史验证使用真实教师/学生独立会话，记录后端基准及能力限制。一次性验证脚本现已清理。此前基于新增历史接口的验收结论已由本次结果替换，不适用于完整历史题目验收。
 
 前端提交文件：team.html、team.js、server.py、index.html 中入口修改，以及本说明和相应 tests。不要把旧本地 backend-java 的改动或 integration 副本混入前端 PR。

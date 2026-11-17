@@ -72,7 +72,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self.end_headers();self.wfile.write(body)
             except (URLError, TimeoutError, OSError) as error:
                 self.log_error('Backend request failed: %s', error)
-                body=json.dumps({'message':'Java 后端未连接，请启动 backend-java（默认端口 8080）'},ensure_ascii=False).encode()
+                body=json.dumps({'message':f'Java 后端未连接：{self.server.backend}。请启动团队课堂后端。'},ensure_ascii=False).encode()
                 self.send_response(502);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
         elif self.command=='GET':
             super().do_GET()
