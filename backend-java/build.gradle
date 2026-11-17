@@ -44,6 +44,13 @@ tasks.named('test') {
 	useJUnitPlatform()
 }
 
+tasks.named('processResources') {
+	from('../frontend-a') {
+		into 'static'
+		exclude '**/*.md', 'server.py'
+	}
+}
+
 spotless {
 
 	format 'misc', {
