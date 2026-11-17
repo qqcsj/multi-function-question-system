@@ -1,14 +1,14 @@
 # 前端 A 交付入口与运行说明
 
-本分支只提交前端、静态代理和测试，不包含后端改动。以下入口需要区分：
+本次同步仅包含前端、静态代理和清理，不包含本地后端改动。以下入口需要区分：
 
 | 地址 | 用途 | 后端依赖 |
 |---|---|---|
-| `/team.html` | 团队已有接口对接：发题作答、单条加分、结束与恢复 | `codex/backend-b-classroom` 的 `62aac4c` |
-| `/` | 保留此前完成的完整课堂界面 | 旧本地 `/api/classrooms` 服务；团队分支未提供这套接口 |
+| `/team.html` | 保留本地课堂页面、气泡/弹幕、单条加分；归纳入口待联调 | Cookie + CSRF 团队课堂接口，见 TEAM-INTEGRATION.md |
+| `/` | GitHub 主分支的 JWT / WebSocket 契约适配页面与 AI 菜单 | 团队最新 Java 后端，见 backend-api-requirements.md |
 | `/prototype/` | 第一阶段页面原型，含讲座演示 | 无；使用模拟数据 |
 
-团队接口入口说明和能力边界见 [TEAM-INTEGRATION.md](TEAM-INTEGRATION.md)。#17、#20 已用原始团队后端验证；#23 仅验证结束和恢复最新问题，完整历史题目列表待后端提供。
+团队接口入口说明见 [TEAM-INTEGRATION.md](TEAM-INTEGRATION.md)，AI 功能与联调步骤见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。
 
 ## 在 VS Code 启动前端
 
@@ -23,6 +23,10 @@ python .\frontend-a\server.py --port 8771 --backend http://127.0.0.1:8086
 下面保留旧本地课堂的开发记录，其中后端实现不随本前端分支交付，不能当作团队后端已有能力。
 
 ---
+
+## 历史本地课堂版本记录
+
+以下内容记录此前 `/api/classrooms` 版本的功能与验证，不代表当前 `/` 契约适配页面已经完成同样的联调。当前入口和依赖以上表为准。
 
 # 前端 A · 课堂模式
 

@@ -1,0 +1,60 @@
+/* 契约适配版新增样式（仅 index.html 引用，不影响 team.html） */
+
+/* 登录 */
+.auth-wrap { max-width: 560px; margin: 48px auto 0; }
+.auth-card { padding: 28px; }
+.auth-card .actions { margin-top: 18px; }
+.auth-card .field select,
+.auth-card .field input,
+.auth-card .field textarea {
+  width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
+  font: inherit; background: #fff; color: var(--ink);
+}
+.auth-card .field select:focus,
+.auth-card .field input:focus,
+.auth-card .field textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+.auth-card .field { display: grid; gap: 6px; margin-bottom: 14px; }
+
+/* 大厅模式卡片 */
+.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 24px 0; }
+.mode-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.mode-card h3 { margin: 8px 0 6px; }
+.mode-card p { color: var(--muted); font-size: 14px; margin: 0; }
+
+/* 创建/加入表单 */
+.create-form { display: grid; gap: 14px; }
+.create-form .field input,
+.create-form .field textarea,
+.create-form .field select {
+  width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit;
+}
+.field-inline { display: grid; gap: 8px; }
+.field-inline > span { font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg label { display: flex; align-items: center; gap: 6px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.seg label:has(input:checked) { border-color: var(--green); background: #eef5f1; }
+.checks { display: flex; flex-wrap: wrap; gap: 16px; }
+.checks label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+
+/* 讲座问题列表 */
+.question-list { display: grid; gap: 12px; }
+.question-item { display: flex; justify-content: space-between; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.question-item strong { display: block; margin-bottom: 6px; overflow-wrap: anywhere; }
+.question-item small { color: var(--muted); }
+.vote-box { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 44px; }
+.vote-box button { border: 1px solid var(--line); background: #fff; border-radius: 10px; width: 40px; height: 40px; font-size: 16px; color: var(--green); cursor: pointer; }
+.vote-box button:hover { background: #eef5f1; }
+.vote-box span { font-weight: 600; }
+
+/* 加分 */
+.score-list { display: grid; gap: 8px; margin: 12px 0; }
+.score-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.score-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 自己的回答高亮 */
+.answer.mine { border-color: var(--green); }
+.answer.mine .answer-head strong { color: var(--green); }
+
+/* 提示段落 */
+.panel.notice p { margin: 0; color: var(--muted); font-size: 14px; }
+.panel.notice a { color: var(--green); }
