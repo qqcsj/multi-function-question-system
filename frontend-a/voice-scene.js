@@ -25,17 +25,17 @@
     };
     const rgba=(rgb,a)=>`rgba(${rgb.join(',')},${a})`;
     const level=.62+.38*Math.pow(.5+.5*Math.cos(seconds*.75),1.3);
-    const scale=(small?w*.49:radius*1.11)*(.94+.06*level);
+    const scale=(radius*1.11)*(.94+.06*level);
     const phase=seconds*1.45+.15*Math.sin(seconds*1.45);
-    if(!small) {
+    {
       // Back shell and ground reflection. The glass foreground is drawn LAST.
       ctx.save();ctx.translate(cx,cy+radius*.98);ctx.scale(1,.14);
       const shadow=ctx.createRadialGradient(0,0,0,0,0,radius*.85);
       shadow.addColorStop(0,'rgba(67,111,109,.14)');shadow.addColorStop(1,'rgba(67,111,109,0)');
       ctx.fillStyle=shadow;ctx.fillRect(-radius,-radius,radius*2,radius*2);ctx.restore();
       const shell=ctx.createRadialGradient(cx-radius*.4,cy-radius*.48,0,cx,cy,radius);
-      shell.addColorStop(0,'rgba(255,255,255,.55)');shell.addColorStop(.4,'rgba(241,252,248,.42)');
-      shell.addColorStop(.74,'rgba(209,229,241,.38)');shell.addColorStop(.93,'rgba(181,218,214,.30)');shell.addColorStop(1,'rgba(225,243,239,.25)');
+      shell.addColorStop(0,'rgba(255,255,255,.55)');shell.addColorStop(.4,'rgba(212,242,231,.46)');
+      shell.addColorStop(.74,'rgba(197,226,237,.42)');shell.addColorStop(.93,'rgba(181,218,214,.30)');shell.addColorStop(1,'rgba(225,243,239,.25)');
       ctx.beginPath();ctx.arc(cx,cy,radius,0,Math.PI*2);ctx.fillStyle=shell;ctx.fill();
       ctx.save();ctx.beginPath();ctx.arc(cx,cy,radius-.5,0,Math.PI*2);ctx.clip();
       const ambient=ctx.createRadialGradient(cx+radius*.42,cy-radius*.05,0,cx+radius*.3,cy,radius);
@@ -93,7 +93,7 @@
         ink.addColorStop(0,inkAt(k));ink.addColorStop(1,inkAt(k+4));ctx.strokeStyle=ink;ctx.lineWidth=small?.55:.65+.12*rim;ctx.stroke();
       }
     }
-    if(!small) {
+    {
       // Foreground glass: highlights cover parts of the ribbon to place it inside the sphere.
       for(const [x,y,size,alpha] of [[-.58,-.65,.80,.30],[.65,.63,.58,.26]]) {
         const shine=ctx.createRadialGradient(cx+x*radius,cy+y*radius,0,cx+x*radius,cy+y*radius,radius*size);

@@ -16,7 +16,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     let actions = [];
     if (room && !isTeacher()) actions = [['safety', '◇', '提交检测']];
     else if (room && room.modeCode === 0) actions = [['keywords', '✳', '课堂关键词'], ['viewpoints', '◉', '观点归纳']];
-    else if (room && room.modeCode === 1) actions = [['merge', '⌘', '提问汇总']];
+    else if (room && room.modeCode === 1) actions = [['merge', '⌘', '提问汇总'],['keywords','✳','讲座词云']];
     items.innerHTML = actions.map(([key, icon, label], i) =>
       `<button type="button" class="ai-orbit-item ai-orbit-item-${i + 1}" data-ai-action="${key}"><b>${icon}</b><span>${label}</span></button>`).join('');
   }
@@ -46,7 +46,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
       return;
     }
     if (!ctx.room) { show('还没有进入课堂', '请先进入课堂，再试用 AI 功能。', ''); return; }
-    if (action !== 'merge' && !ctx.question) { show('还没有当前题目', '请进入有题目的课堂，再试用 AI 功能。', ''); return; }
+    if (ctx.room.modeCode!==1 && action !== 'merge' && !ctx.question) { show('还没有当前题目', '请进入有题目的课堂，再试用 AI 功能。', ''); return; }
     if (busy) return;
     busy = true;
     const labels = { keywords: '课堂关键词', viewpoints: '观点归纳', merge: '提问汇总' };
@@ -54,13 +54,13 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     try {
       let data;
       if (action === 'keywords') {
-        const answers = ctx.answers.map((a) => a.content);
+        const answers = (ctx.room.modeCode===1 ? ctx.questions : ctx.answers).map(a=>a.content);
         if (!answers.length) { show('还没有回答', '当前题目还没有学生回答。', ''); return; }
-        data = await api('/api/ai/v1/wordcloud/extract', { method: 'POST', body: { answers }, timeout: 45000 });
-        subtitle.textContent = '当前题目 · 全部学生回答';
+        data = await api('/api/ai/v1/wordcloud/extract', { method: 'POST', body: { texts:answers,top_n:30 }, timeout: 45000 });
+        subtitle.textContent = ctx.room.modeCode===1?'本场讲座 · 全部提问':'当前题目 · 全部学生回答';
         const words = (data && data.words) || [];
         content.innerHTML = words.length
-          ? `<div class="ai-cloud">${words.map((w, i) => `<span class="ai-cloud-word ai-cloud-color-${i % 6}" style="--scale:${Math.min(1.7, 1 + (w.count || 1) * 0.07)}">${esc(w.word)}<small>${esc(w.count)}</small></span>`).join('')}</div>`
+          ? `<div class="ai-cloud">${words.map((w, i) => `<span class="ai-cloud-word ai-cloud-color-${i % 6}" style="--scale:${Math.min(1.7, 1 + (w.weight || w.count || 1) * 0.07)}">${esc(w.word)}<small>${esc(w.weight ?? w.count)}</small></span>`).join('')}</div>`
           : '<p>当前题目还没有可提取的关键词。</p>';
       } else if (action === 'viewpoints') {
         const answers = ctx.answers.map((a) => a.content);
