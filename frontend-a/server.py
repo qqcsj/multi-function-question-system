@@ -31,6 +31,14 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
     def handle_request(self):
+        # Java serves the current frontend and WebSocket from one origin.
+        if self.command == "GET" and urlsplit(self.path).path in ("/", "/index.html", "/team.html", "/login"):
+            self.send_response(302)
+            self.send_header("Location", self.server.backend + "/")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.command == 'GET' and urlsplit(self.path).path == '/api/invitation-address':
             body = json.dumps({'address': invitation_address(self.server.server_address[0]),
                                'port': self.server.server_port}).encode()
