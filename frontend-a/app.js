@@ -450,7 +450,7 @@ function scoresSection() {
   return `<section class="panel" id="scores-panel"><div class="panel-title"><h2>加分与导出</h2><span class="eyebrow">SCORES</span></div>
     <div class="panel-body">
       <label class="field">课程班 ID（评分必需）<input name="courseId" id="course-id" value="${esc(state.courseId)}" placeholder="例如 course-1" maxlength="64"></label>
-      <p class="helper">同一门课使用相同的课程班 ID 汇总成绩。每份回答可加分一次。</p>
+      <p class="helper">同一门课使用相同的课程班 ID 汇总成绩。需先给回答评分并保存，导出才会包含学生账号和总分。</p>
       <div class="score-list">${state.totals.map(t=>'<p>'+esc(t.studentId)+' · 总分 '+esc(t.totalPoints)+'</p>').join('')}${scorable.map((a) => `<div class="score-row"><span>${esc(a.displayName ?? '同学')} · ${esc(a.content.slice(0, 40))}${a.content.length > 40 ? '…' : ''}</span>
         ${state.scores[String(a.id)] ? `<span class="tag">＋${state.scores[String(a.id)]} 分</span>` : `<button data-action="score" data-id="${a.id}" data-student="${esc(a.username || '')}">评分</button>`}</div>`).join('') || '<p class="helper">暂无回答可评分。</p>'}</div>
       <div class="actions"><button data-action="save-course">保存课程 ID</button><button class="primary" data-action="export">导出课程成绩 CSV</button></div>
@@ -497,7 +497,7 @@ function enterRoom(room) {
   localStorage.setItem('wenjian.activeRoom:'+state.username,JSON.stringify({id:room.id,code:room.code,name:room.name,modeCode:room.modeCode,courseId:room.courseId}));
   state.totals = [];
   state.scores = {};
-  state.courseId = room.courseId || localStorage.getItem('wenjian.course:'+state.username+':'+room.id) || String(room.id);
+  state.courseId = localStorage.getItem('wenjian.course:'+state.username+':'+room.id) || room.courseId || String(room.id);
   state.room = room;
   state.messages = [];
   state.settings = { anonymous: room.anonymous, discussion: room.discussion, visible: room.visible };
@@ -724,14 +724,31 @@ async function scoreDialog(answerId, suggestedStudent) {
 }
 
 async function exportCsv() {
-  const courseId = state.courseId.trim();
-  if (!courseId) { toast('请先填写课程班 ID'); return; }
-  const res = await api(`/api/courses/${encodeURIComponent(courseId)}/scores/export`, { raw: true });
+  const room = state.room;
+  if (!room) return;
+  const courseId = ($('#course-id')?.value ?? state.courseId).trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) { toast('请填写正确的课程班 ID（字母、数字、下划线或连字符）'); return; }
+  state.courseId = courseId;
+  localStorage.setItem('wenjian.course:'+state.username+':'+room.id,courseId);
+  const totals = await api('/api/courses/'+encodeURIComponent(courseId)+'/scores');
+  if (state.room !== room || state.courseId !== courseId) return;
+  state.totals = totals || [];
+  if (!state.totals.length) {
+    toast('课程班 '+courseId+' 暂无加分记录。请先保存评分，或确认课程班 ID 与评分时一致。');
+    return;
+  }
+  const res = await api('/api/courses/'+encodeURIComponent(courseId)+'/scores/export', { raw: true });
   if (!res.ok) { toast('导出失败（' + res.status + '）'); return; }
-  const url = URL.createObjectURL(await res.blob());
+  const csv = await res.text();
+  if (state.room !== room || state.courseId !== courseId) return;
+  if (csv.replace(/^\uFEFF/, '').trim().split(/\r?\n/).length < 2) {
+    toast('导出接口未返回成绩数据，请确认课程班 ID 或联系后端检查。'); return;
+  }
+  const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
   const a = document.createElement('a');
   a.href = url; a.download = 'course-' + courseId + '-scores.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('已导出课程班 '+courseId+' 的加分表');
 }
 
 /* ---------- 事件委托 ---------- */
