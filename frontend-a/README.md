@@ -45,3 +45,13 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 基于 main `690f0d5` 新建分支并迁移前端，未修改 backend-java、python、tests。Java `test bootJar --offline` 通过（21 项测试）。独立内存数据库与真实浏览器验证通过：教师/学生双会话、WebSocket 实时回答、创建/加入/开始课堂、提问作答、刷新恢复、自动作者评分、CSV、Java 转发 Python 关键词、结束广播、历史恢复。验证未使用或修改原项目数据库。
 
 讲座大屏已移除独立“整理同类问题”按钮与归纳预览，只保留 AI 助手“提问汇总”入口。
+
+## 验收截图五项复核（2026-11-19，只改前端）
+
+1. 回答可见性：前端按 visible 隐藏他人回答，但当前 MessageService.answers 不按 visible 过滤。后端需同时处理 REST 与 WebSocket 的可见性投影，教师保留全部，学生在关闭公开时仅接收本人回答；不能把前端隐藏当作接口保护。
+2. 生命周期：前端在 sendMessage 发送前阻止未开始/已结束的作答，但后端 MessageService.send 仍缺少课堂状态校验。后端需验证房间状态、回答引用的问题属于本房间，且拒绝未开始/已结束时的作答；并定义结束时讨论/提问行为。
+3. 学生恢复：当前分支保存本人回答 ID；新增按题保存已提交标记、处理明确的 already answered 409，避免继续重复作答。后端应给 MessageView 增加不泄露真实姓名的 isMine 标识（REST/WS 一致），使清空浏览器或换设备后也能恢复；前端已兼容 isMine=true。不应通过显示名猜测身份。
+4. 教师评分：当前分支从 scores/records 按 roomId 恢复 answerId->points，再呈现卡片，非仅恢复总分；保持重复评分由后端校验。针对性检查已验证房间过滤与卡片分数恢复。
+5. 词云：当前分支已使用 {texts,top_n}，Python WordCloudRequest 接收 texts；截图中的 answers 参数问题在当前融合分支已修复。
+
+本次针对性检查通过：未开始/结束前端阻止请求、409 恢复并持久化、评分记录房间过滤、词云参数。前两项后端缺陷及跨设备匿名本人识别，按本次“只改前端”要求未修改后端，须由后端同学修复验收。

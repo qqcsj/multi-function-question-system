@@ -53,6 +53,7 @@ const state = Vue.reactive({
   scores: {},       // answerId -> points
   courseId: localStorage.getItem('wenjian.courseId') || '',
   ownAnswerIds: new Set(),
+  answeredQuestionIds: new Set(),
   ownQuestionIds: new Set(),
   votedQuestionIds: new Set(),
 });
@@ -430,6 +431,7 @@ function answerForm(q, settings) {
   if (isTeacher() || !q || roomEnded()) return '';
   const mine = answers(q.id).find((a) => state.ownAnswerIds.has(String(a.id)));
   if (mine) return `<div class="answer-form"><label class="field">我的回答已提交</label><p style="white-space:pre-wrap">${esc(mine.content)}</p><span class="tag">已记录</span></div>`;
+  if (state.answeredQuestionIds.has(String(q.id))) return '<div class="answer-form"><label class="field">我的回答已提交</label><p class="helper">服务端已确认本题提交，请勿重复作答。</p><span class="tag">已记录</span></div>';
   const disabled = !roomStarted() ? 'disabled' : '';
   return `<form id="answer-form" class="answer-form"><label class="field" for="answer-text">写下你的思考</label>
     <textarea id="answer-text" data-draft="answer" name="answer" maxlength="500" required placeholder="试着说明你的观点，也给出理由……" ${disabled}></textarea>
@@ -507,6 +509,7 @@ function enterRoom(room) {
   state.ownQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.questions:'+state.username+':'+room.id)||'[]'));
   state.votedQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.votes:'+state.username+':'+room.id)||'[]'));
   state.ownAnswerIds = new Set(JSON.parse(localStorage.getItem('wenjian.answers:'+state.username+':'+room.id)||'[]'));
+  state.answeredQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.answeredQuestions:'+state.username+':'+room.id)||'[]'));
   drafts.answer = drafts.chat = '';
   render();
   window.scrollTo(0, 0);
@@ -561,7 +564,7 @@ async function loadQuestionAnswers(questionId) {
     const current = list || [];
     state.messages = state.messages.filter(m => m.typeCode !== 1 || String(m.replyToId)!==String(questionId)).concat(current);
     for (const a of current) {
-      if (a.username === state.username) state.ownAnswerIds.add(String(a.id));
+      if (a.username === state.username || a.isMine === true) { state.ownAnswerIds.add(String(a.id)); state.answeredQuestionIds.add(String(questionId)); }
     }
     render();
   } catch (err) {
@@ -604,15 +607,26 @@ async function leaveRoom() {
 async function sendMessage(typeCode, content, replyToId) {
   const room=state.room;
   if(!room || roomEnded())throw new Error('本场已结束，无法继续提交。');
+  if(typeCode===1 && !roomStarted())throw new Error('课堂尚未开始，暂不能作答。');
   let msg;
   try {
     msg = await api(`/api/rooms/${state.room.id}/messages`, { method: 'POST', body: { typeCode, content, replyToId: replyToId ?? null } });
   } catch (err) {
+    if (state.room===room && typeCode===1 && err.status===409 && /already answered/i.test(err.message)) {
+      state.answeredQuestionIds.add(String(replyToId));
+      localStorage.setItem('wenjian.answeredQuestions:'+state.username+':'+room.id,JSON.stringify([...state.answeredQuestionIds]));
+      drafts.answer=''; render();
+      await loadQuestionAnswers(replyToId);
+      throw new Error('本题已经提交过，已恢复提交状态。');
+    }
     if (err && err.status === 422) throw new Error('检测到敏感内容，消息未发布，请修改后重试。');
     throw err;
   }
   if(state.room!==room)return msg;
-  if (typeCode === 1) state.ownAnswerIds.add(String(msg.id));
+  if (typeCode === 1) {
+    state.ownAnswerIds.add(String(msg.id)); state.answeredQuestionIds.add(String(replyToId));
+    localStorage.setItem('wenjian.answeredQuestions:'+state.username+':'+room.id,JSON.stringify([...state.answeredQuestionIds]));
+  }
   if (typeCode === 2) {
     state.ownQuestionIds.add(String(msg.id));
     localStorage.setItem('wenjian.questions:'+state.username+':'+state.room.id,JSON.stringify([...state.ownQuestionIds]));
