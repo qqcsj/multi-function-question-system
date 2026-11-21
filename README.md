@@ -2,6 +2,31 @@
 
 2026 秋季软件工程课程项目，支持课堂问答、讲座提问与小组讨论。
 
+【11.17更新】
+在 Windows 上准备依赖并复现课堂与 AI 测试，请见 [本地测试环境](./TESTING.md)。
+
+修改了build.grandle，不需要手动复制前端文件
+
+`TESTING.md`: 环境准备
+
+`start_frontend.ps1`: 运行入口，执行 Python 自动测试、构建 Java，再启动联调
+
+`classroomm-e2e.cjs`: 用 Chrome 自动操作教师和学生页面，并检查接口和 CSV
+
+`classroom-test-data.json`: 测试账号、房间名、题目、回答、预期分数和敏感词样例
+
+
+### 测试：
+```
+Set-Location '<您的目录>\multi-function-question-system-main'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run-classroom-test.ps1
+```
+
+### 运行：
+```
+.\gradlew.bat bootRun --args="--server.address=127.0.0.1 --server.port=8080"
+```
+
 ## 集成状态
 
 本仓库汇总 `feat/frontend-a`、`back-end` 和 `AI` 三个分支。代码合并不代表接口联调完成：当前前端是模拟数据原型，Java 后端提供演示登录及 Hello World，Python AI 服务独立提供测试接口。
