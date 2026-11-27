@@ -224,6 +224,15 @@ textarea { resize: vertical; }
 .grade-points { color: var(--red); font-size: 18px; font-weight: 700; }
 .grade-record { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 
+.room-invitation > p:first-child { margin: 0; }
+.room-invitation strong { letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.invite-qr { width: max-content; margin: 12px auto; padding: 12px; background: #fff; }
+.invite-link { display: flex; align-items: flex-end; gap: 8px; }
+.invite-link .field { flex: 1; min-width: 0; margin: 0; }
+.invite-link input, .invite-link button { min-height: 44px; }
+.invite-link button { flex: none; }
+#invite-status { margin: 6px 0 0; }
+
 .topbar .ai-orbit { position: relative; inset: auto; width: auto; height: auto; z-index: 2; }
 .topbar .ai-orb-toggle { position: static; width: auto; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: none; }
 .topbar .ai-orb-toggle span { position: static; padding: 0; color: var(--green); background: none; font-size: inherit; }

@@ -21,6 +21,16 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 打开 http://127.0.0.1:8080/ 。Java 打包时自动收集 frontend-a 静态文件；改完前端重新启动 Java。首次使用自行注册，登录时选择注册的角色。Python 健康检查为 http://127.0.0.1:8000/api/v1/health 。词云和敏感词不需要大模型密钥，归纳与合并未配置模型时使用有标注的规则结果。不要提交 python/.env。
 
+## 手机扫码测试
+
+在电脑上运行 ipconfig，查看 WLAN 的 IPv4 地址。以下以 192.168.31.64 为例，将其替换为你电脑当前的地址。在 backend-java 目录启动独立测试实例：
+
+```powershell
+.\gradlew.bat bootRun --args='--server.address=192.168.31.64 --server.port=18094 --spring.datasource.url=jdbc:h2:mem:wenjian-phone-test'
+```
+
+电脑和手机连同一个 Wi-Fi。电脑用 http://192.168.31.64:18094/ 注册测试教师、创建课堂，再点房号生成二维码。手机扫码后注册测试学生并加入。这个实例的账号与课堂存在内存里，服务重启后会清空。
+
 ## 本次前端功能
 
 - 课堂创建/加入、邀请二维码、匿名/公开/讨论开关、逐题提问与作答、回答墙、单条加分与 CSV 导出。

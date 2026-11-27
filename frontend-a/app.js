@@ -860,12 +860,42 @@ function boot() {
     render();
   }
 }
-function showInvitation(){
-  if(!state.room?.code) return;
-  openDialog('扫码加入课堂','<div id="room-qr"></div><p>房号 '+esc(state.room.code)+'</p>',async()=>{},'完成');
-  const invite=new URL('/',location.href);
-  invite.searchParams.set('room',state.room.code);
-  new QRCode(document.getElementById('room-qr'),{text:invite.href,width:176,height:176});
+function showInvitation() {
+  const code = state.room?.code;
+  if (!code) return;
+  const invite = new URL('/', location.href);
+  invite.searchParams.set('room', code);
+  const localOnly = ['localhost', '[::1]', '0.0.0.0'].includes(invite.hostname)
+    || /^127[.]/.test(invite.hostname);
+  const details = localOnly
+    ? '<p class="helper">当前页面只供本机访问。请在电脑浏览器用局域网地址重新打开问间，再点房号生成手机可用的二维码。</p>'
+    : `<div id="room-qr" class="invite-qr" role="img" aria-label="加入课堂的二维码"></div>
+      <div class="invite-link">
+        <label class="field">邀请链接<input id="invite-url" type="url" readonly value="${esc(invite.href)}"></label>
+        <button type="button" id="copy-invite">复制链接</button>
+      </div>
+      <p id="invite-status" class="helper" role="status"></p>`;
+  openDialog('邀请加入课堂', `<div class="room-invitation">
+    <p>房号 <strong>${esc(code)}</strong></p>${details}
+  </div>`, async () => {}, '完成');
+  if (localOnly) return;
+
+  new QRCode($('#room-qr'), { text: invite.href, width: 176, height: 176 });
+  $('#copy-invite').onclick = async () => {
+    const status = $('#invite-status');
+    try {
+      await navigator.clipboard.writeText(invite.href);
+      status.textContent = '邀请链接已复制';
+    } catch {
+      const input = $('#invite-url');
+      input.focus();
+      input.select();
+      // 手机上的局域网 HTTP 页面可能没有 Clipboard API。
+      status.textContent = document.execCommand('copy')
+        ? '邀请链接已复制'
+        : '已选中链接，请手动复制。';
+    }
+  };
 }
 const activeQuestion = Vue.computed(()=>questions().find(q=>String(q.id)===String(state.questionId)) || questions().at(-1));
 const workspace = Vue.createApp({
