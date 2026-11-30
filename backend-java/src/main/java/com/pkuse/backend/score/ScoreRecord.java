@@ -7,9 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import lombok.Getter;
-
 import java.time.Instant;
+import lombok.Getter;
 
 @Getter
 @Entity
@@ -63,5 +62,4 @@ public class ScoreRecord {
     this.points = points;
     this.awardedAt = Instant.now();
   }
-
 }
