@@ -54,7 +54,9 @@
 - 广播按房间匿名设置（按接收者差异化）：匿名房间普通成员收到 `displayName=匿名`，教师/创建者/管理员收到 `匿名(真实显示名)`；非匿名房间收到真实 `displayName`。存储始终记录真实 `username`。
 - 发消息前做敏感词检测：命中敏感词返回 `422 Unprocessable Entity`（reason 为 `sensitive content`），不落库、不广播；AI 服务不可用时放行落库。
 - `type=ANSWER` 且带 `replyToId` 时校验「每题一答」：同一用户对同一问题重复回答返回 `409 Conflict`。
-- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）、`409 Conflict`（重复回答）、`422 Unprocessable Entity`（敏感内容）。
+- `type=QUESTION` 在 `CLASSROOM` 模式下仅 `TEACHER`/`ADMIN` 可发；`LECTURE`、`GROUP` 模式所有房间成员可发。
+- `type=ANSWER` 仅在房间状态为 `IN_PROGRESS`（进行中）时允许提交；房间 `NOT_STARTED`（未开始）或 `ENDED`（已结束）时返回 `409 Conflict`。
+- 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员，或 CLASSROOM 模式下非教师/管理员发问题）、`404 Not Found`（房间不存在）、`409 Conflict`（重复回答，或房间未开始/已结束时提交回答）、`422 Unprocessable Entity`（敏感内容）。
 
 ## 获取房间问题
 
