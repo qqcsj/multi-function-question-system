@@ -37,6 +37,7 @@ const store = {
 
 /* ---------- 状态 ---------- */
 const state = Vue.reactive({
+  pollVersion: 0,
   token: null,
   role: null,       // TEACHER / STUDENT / ADMIN
   username: null,
@@ -151,6 +152,10 @@ function handleWs(msg) {
   if (msg.data?.roomId != null && String(msg.data.roomId)!==String(state.room.id)) return;
   if (msg.type === 'message') {
     addMessage(msg.data, true);
+  } else if (msg.type === 'poll_changed') {
+    state.pollVersion++;
+  } else if (msg.type === 'question_votes') {
+    state.votes[String(msg.data.questionId)] = msg.data.count;
   } else if (msg.type === 'room_settings') {
     state.settings = msg.data;
     render();
@@ -173,9 +178,14 @@ function refreshQuestionData() {
 function addMessage(m, viaWs) {
   if (!state.room) return;
   if (!m.createdAt) m.createdAt = new Date().toISOString(); // 广播不含时间，回退为客户端接收时间
+  if (m.typeCode === 1 && m.isMine === true) {
+    state.ownAnswerIds.add(String(m.id));
+    state.answeredQuestionIds.add(String(m.replyToId));
+  }
   const existing = state.messages.find((x) => String(x.id) === String(m.id));
   if (existing) {
     if (!existing.username && m.username) existing.username = m.username;
+    if (m.isMine === true) existing.isMine = true;
     if (viaWs && m.typeCode === 2 && !state.questionId) state.questionId = String(m.id);
     render();
     return;
@@ -450,16 +460,20 @@ function scoresSection() {
     }
   }
   const records = scoreRecords.value.filter(record => String(record.roomId) === String(state.room.id));
-  for (const record of records) addStudent(record.studentId)?.points.set(String(record.questionId), record.points);
+  for (const student of students.values()) student.total = 0;
+  for (const record of records) {
+    const student = addStudent(record.studentId);
+    student?.points.set(String(record.questionId), record.points);
+    if (student) student.total += record.points;
+  }
   return `<section class="gradebook">
     <header><div><h1>成绩册</h1><div class="course-settings">
-      <label class="field">课程班 ID<input id="course-id" value="${esc(state.courseId)}" maxlength="64"></label>
-      <button data-action="save-course">保存</button>
-    </div></div><button data-action="export">导出 CSV</button></header>
+      <label class="field">课程班 ID（创建课堂时设置）<input id="course-id" value="${esc(state.courseId)}" readonly></label>
+    </div></div><button data-action="export">导出累计 CSV</button><button data-action="export-lesson">导出本节课 Excel</button><button data-action="export-excel">导出整学期 Excel</button></header>
     ${rosterError.value ? '<p class="error" role="status">部分题目的回答加载失败，请重新打开成绩册。</p>' : ''}
-    <div class="gradebook-columns">
+    <details class="batch-tools"><summary>批量加分</summary><form data-form="batch-score"><label><input type="checkbox" data-action="select-all-answers">全选未评分回答</label>${qs.flatMap(q=>answerRows(q.id)).filter(a=>!state.scores[a.id]).map(a=>`<label><input type="checkbox" name="answerId" value="${a.id}">${esc(a.displayName||a.username||'同学')} · ${esc(a.content.slice(0,60))}</label>`).join('') || '<p>没有待评分回答。</p>'}<label>统一分值<input name="points" type="number" min="1" max="10" value="2" required></label><button>提交批量加分</button></form></details><div class="gradebook-columns">
       <div class="gradebook-table" tabindex="0" role="region" aria-label="学生成绩">
-        <table><thead><tr><th scope="col">学生</th>${qs.map((q,i) => `<th scope="col" title="${esc(q.content)}">第 ${i+1} 题</th>`).join('')}<th scope="col">总分</th></tr></thead>
+        <table><thead><tr><th scope="col">学生</th>${qs.map((q,i) => `<th scope="col" title="${esc(q.content)}">第 ${i+1} 题</th>`).join('')}<th scope="col">本节课合计</th></tr></thead>
         <tbody>${[...students].map(([id, student]) => `<tr><th scope="row">${esc(student.name)}${student.name !== id ? `<small>${esc(id)}</small>` : ''}</th>
           ${qs.map(q => {
             const points = student.points.get(String(q.id));
@@ -472,7 +486,7 @@ function scoresSection() {
       <aside><h2>加分记录</h2>${records.slice().sort((a,b) => new Date(b.awardedAt) - new Date(a.awardedAt)).map(record => {
         const index = qs.findIndex(q => String(q.id) === String(record.questionId));
         return `<div class="grade-record"><div><strong>${esc(students.get(record.studentId)?.name || record.studentId)}</strong>
-          <small>${index >= 0 ? `第 ${index+1} 题` : ''} ${time(record.awardedAt)}</small></div><span class="grade-points">+${esc(record.points)}</span></div>`;
+          <small>${index >= 0 ? `第 ${index+1} 题` : ''} ${time(record.awardedAt)}</small></div><span class="grade-points">+${esc(record.points)}</span><button data-action="edit-score" data-answer="${esc(record.answerId)}" data-points="${record.points}">改分</button><button data-action="delete-score" data-id="${record.id}">删除</button></div>`;
       }).join('') || '<p class="helper">暂无加分记录</p>'}</aside>
     </div>
   </section>`;
@@ -520,7 +534,7 @@ function enterRoom(room) {
   scoreRecords.value = [];
   state.totals = [];
   state.scores = {};
-  state.courseId = localStorage.getItem('wenjian.course:'+state.username+':'+room.id) || room.courseId || String(room.id);
+  state.courseId = room.courseId || String(room.id);
   state.room = room;
   state.messages = [];
   state.settings = { anonymous: room.anonymous, discussion: room.discussion, visible: room.visible };
@@ -768,6 +782,42 @@ document.addEventListener('click', async (e) => {
   const actionEl = e.target.closest('[data-action]');
   if (actionEl) {
     const a = actionEl.dataset.action;
+    if (a === 'select-all-answers') {
+      document.querySelectorAll('[name=answerId]').forEach(input => { input.checked = actionEl.checked; });
+      return;
+    }
+    if (a === 'export-excel' || a === 'export-lesson') {
+      actionEl.disabled = true;
+      try {
+        if (a === 'export-excel' && !state.room.courseId) {
+          toast('本房间未关联课程班 ID，请使用本节课导出。整学期汇总需在创建课堂时共用课程班 ID。');
+          return;
+        }
+        const lesson = a === 'export-lesson';
+        const path = '/api/courses/' + encodeURIComponent(state.courseId) + '/scores/'
+          + (lesson ? 'rooms/' + state.room.id + '/' : '') + 'export.xlsx';
+        const label = lesson ? state.room.name + '_本节课成绩' : state.courseId + '_学期成绩';
+        await downloadBackendFile(api, path, label.replace(/[\\/:*?"<>|]/g, '_') + '.xlsx');
+      } catch (error) { toast(error.message); }
+      finally { actionEl.disabled = false; }
+      return;
+    }
+    if (a === 'edit-score') {
+      openDialog('修改分数', field('分值（1–10）', 'points', '', 'number', `min="1" max="10" value="${actionEl.dataset.points}" required`), async form => {
+        await api('/api/answers/' + actionEl.dataset.answer + '/score', {
+          method: 'PUT', body: { courseId: state.courseId, points: Number(form.get('points')) }
+        });
+        await loadScores();
+      }, '保存');
+      return;
+    }
+    if (a === 'delete-score') {
+      openDialog('删除加分记录？', '<p>累计分会同步扣除这条记录的分值。</p>', async () => {
+        await api('/api/scores/' + actionEl.dataset.id, { method: 'DELETE' });
+        await loadScores();
+      }, '删除');
+      return;
+    }
     if (a === 'logout') return confirmLogout();
     if(a === 'edit-profile') return editProfile();
     if (a === 'project') {
@@ -799,17 +849,6 @@ document.addEventListener('click', async (e) => {
     if (a === 'state-end') { return openDialog('结束本次课堂？','<p>结束后房号失效，已加入的成员仍可查看历史记录。</p>',()=>setState(2),'结束课堂'); }
     if (a === 'state-reopen') { try { await reopen(); toast('已重新开启，房号已更新'); } catch (err) { toast(err.message); } return; }
     if (a === 'score') return scoreAnswer({id:actionEl.dataset.id, username:actionEl.dataset.student, replyToId:actionEl.dataset.question});
-    if (a === 'save-course') {
-      const courseId = $('#course-id').value.trim();
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) return toast('课程班 ID 只能是字母、数字、下划线或连字符');
-      state.courseId = courseId;
-      localStorage.setItem('wenjian.course:'+state.username+':'+state.room.id,state.courseId);
-      state.scores = {};
-      state.totals = [];
-      scoreRecords.value = [];
-      await loadScores();
-      toast('课程班 ID 已保存'); render(); return;
-    }
     if (a === 'export') { try { await exportCsv(); } catch (err) { toast(err.message); } return; }
     if (a === 'vote') { try { await vote(actionEl.dataset.id); } catch (err) { toast(err.message); } return; }
   }
@@ -819,6 +858,14 @@ document.addEventListener('submit', async (e) => {
   const form = e.target;
   if (form.id === 'auth-form' || form.id === 'dialog-form') return; // 各自处理
   e.preventDefault();
+  if (form.dataset.form === 'batch-score') {
+    const data = new FormData(form); const button=form.querySelector('button'); button.disabled=true;
+    try {
+      const results=await api('/api/scores/batch',{method:'POST',body:{courseId:state.courseId,answerIds:data.getAll('answerId').map(Number),points:Number(data.get('points'))}});
+      await loadScores();
+      openDialog('批量加分结果',results.map(item=>'<p>'+esc(item.answerId)+' · '+esc(item.status)+' · '+esc(item.message)+'</p>').join(''),async()=>{},'完成');
+    } catch(error) {toast(error.message);} finally {button.disabled=false;}return;
+  }
   if (form.dataset.form === 'create') {
     try { await createRoom(new FormData(form)); } catch (err) { toast(err.message); }
     return;
@@ -899,14 +946,14 @@ function showInvitation() {
 }
 const activeQuestion = Vue.computed(()=>questions().find(q=>String(q.id)===String(state.questionId)) || questions().at(-1));
 const workspace = Vue.createApp({
-  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience },
+  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience, GroupPolls, RoomHistory },
   setup() {
     const canGrade = Vue.computed(() => isTeacher() && state.room?.modeCode === 0);
     const canProject = Vue.computed(() => isTeacher() && state.room?.modeCode < 2);
     const visibleAnswers = Vue.computed(() => activeQuestion.value
       ? answers(activeQuestion.value.id).filter(a => isTeacher() || state.settings.visible || state.ownAnswerIds.has(String(a.id)))
       : []);
-    return { state, roomView, labels: STATES, modes: MODES, recentRooms, auth, restoreRoom,
+    return { state, roomView, labels: STATES, modes: MODES, recentRooms, api, auth, restoreRoom,
       q: activeQuestion, questions, answerRows, visibleAnswers, isTeacher, canGrade, canProject,
       selectQuestion, questionCard, answerForm, teacherControls, discussionSection, scoresSection,
       lectureQuestions, groupBody, roomEnded, scoreAnswer, sendMessage, vote };
@@ -982,7 +1029,8 @@ const workspace = Vue.createApp({
           :ended="roomEnded()" :send="sendMessage" :vote="vote"/>
         <aside class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><div v-html="discussionSection(state.settings)"></div></aside>
       </div>
-      <div v-else v-html="groupBody(state.room,state.settings)"></div>
+      <div v-else class="work-grid"><group-polls :state="state" :api="api"/><div><button v-if="state.room.username===state.username && !isTeacher() && state.stateCode===0" data-action="state-start">开始讨论</button><button v-if="state.room.username===state.username && !isTeacher() && state.stateCode===1" data-action="state-end">结束讨论</button><div v-html="discussionSection(state.settings)"></div></div></div>
+      <room-history v-if="state.room.username===state.username" :state="state" :api="api"/>
     </div>`,
   updated() { restoreDrafts(); }
 });

@@ -35,6 +35,12 @@ public class Message {
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
+  private Instant archivedAt;
+
+  public void archive(Instant at) {
+    this.archivedAt = at;
+  }
+
   protected Message() {}
 
   public Message(Long roomId, String username, MessageType type, String content, Long replyToId) {

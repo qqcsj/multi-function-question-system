@@ -46,6 +46,10 @@ public class MessageService {
     if (!roomMemberRepository.existsByRoomIdAndUsername(roomId, username)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a member of this room");
     }
+    if (room.getStateCode() == 2
+        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "room ended");
+    }
     if (request.typeCode() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "type code is required");
     }
@@ -130,7 +134,8 @@ public class MessageService {
         message.getReplyToId(),
         message.getCreatedAt(),
         displayName,
-        reveal ? message.getUsername() : null);
+        reveal ? message.getUsername() : null,
+        message.getUsername().equals(username));
   }
 
   private void broadcastMessage(Room room, Message message) {
@@ -155,6 +160,8 @@ public class MessageService {
               + replyToId
               + ",\"displayName\":"
               + json(displayName)
+              + ",\"isMine\":"
+              + message.getUsername().equals(recipient)
               + "}}";
         });
   }
@@ -211,5 +218,6 @@ public class MessageService {
       Long replyToId,
       Instant createdAt,
       String displayName,
-      String username) {}
+      String username,
+      boolean isMine) {}
 }

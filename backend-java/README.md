@@ -1,62 +1,80 @@
-# 后端 B：阶段性工作
+# Java 后端与前端接入
 
-基于现有 Spring Boot 工程，已完成问题点赞、课堂加分、学期累计成绩和 CSV 导出。本轮增加了真实保存的课程班、房间、问题和回答：教师对回答加分时只提交回答 ID 和分值，后端从回答确定学生、房间和课程班。同一课程班的分数跨房间累计。
+本分支使用 Spring Boot、JWT、H2 和 WebSocket，已接入 `frontend-a/` 板书前端及 `python/` AI 服务。前端由 Java 同源提供，构建时自动收集静态资源，不需要手动复制。
 
-## 运行与演示
+## 启动
 
-需要 JDK 25。从仓库根目录执行：
+需要 JDK 25；首次构建需要联网下载 Gradle 和依赖。在仓库根目录执行：
 
-```powershell
+```sh
 cd backend-java
-.\gradlew.bat test
-.\gradlew.bat bootRun
+./gradlew bootRun --args="--server.address=127.0.0.1 --server.port=8081"
 ```
 
-演示教师为 `admin / test123`，演示学生为 `student1 / test123`、`student2 / test123`。根路径仍打开原来的后端 B 演示页；新的课堂流程通过下表 API 联调。`GET /test/hello` 仍可用于课程 Demo。
+Windows 使用 `gradlew.bat`。打开 `http://127.0.0.1:8081/`，自行注册教师和学生账号；本地演示账号和房间不随源码交付。H2 默认写入 `backend-java/data/`，重启后保留。
 
-## 已实现接口
+Python 服务的安装与启动见仓库根目录 [README](../README.md)。默认 AI 地址为 `http://localhost:8000`，可用 `AI_SERVICE_BASE_URL` 覆盖。前端仅请求 Java，由 Java 调用 Python；无需为浏览器单独配置跨域代理。
 
-所有接口需要登录；评分和成绩接口要求 `TEACHER` 角色。
+接口使用 Bearer JWT。消息、房间、评分与投票等业务均通过真实数据库处理；评分要求教师身份及相关课堂所有权。AI 助教使用持久化任务，不依赖前端页面一直打开。旧阶段文档里的临时演示登录和接口路径不适用于当前实现，以下接口及代码为准。
 
-| 方法与路径 | 用途 |
+## 赵传乐后端 B 补齐与前端接入
+
+本地开发以 `origin/feat/blackboard-ui` 的 `d31a3e2` 为基础，任务对应 T052–T061。现有黑板前端继续通过同源 Java 服务访问，新增能力集中在小组房间、成绩册和房间底部的“到期与历史导出”。
+
+| 任务 | 实现与规则 |
 | --- | --- |
-| `POST /api/scores` | 给一条回答记 1～10 分；同课程班、房间、问题和回答只能记一次 |
-| `GET /api/courses/{courseId}/scores/records` | 查看该课程班跨房间的逐条加分记录 |
-| `GET /api/courses/{courseId}/scores` | 按学生汇总本学期累计分数 |
-| `GET /api/courses/{courseId}/scores/export` | 下载该课程班本学期的 UTF-8 CSV 成绩表 |
-| `PUT /api/rooms/{roomId}/questions/{questionId}/votes/{voterId}` | 点赞，重复请求不重复计数 |
-| `DELETE /api/rooms/{roomId}/questions/{questionId}/votes/{voterId}` | 撤销点赞 |
-| `GET /api/rooms/{roomId}/questions/{questionId}/votes/count` | 查看票数 |
-| `GET /api/csrf` | 返回当前会话写入请求所需的 token 和请求头名 |
+| T052 小组多选投票 | 房主创建和管理选项，每个账号一张选票，支持替换选择与取消，限制选择数量，房间和投票截止后拒绝写入。产生选票后冻结选项 |
+| T053 实时排行 | 投票提交后广播 `poll_changed`，客户端重取排行，另保留 3 秒轮询恢复；讲座点赞广播 `question_votes`。相同票数按选项顺序或问题 ID 排序，当前规模由数据库计票 |
+| T054 评分记录管理 | 按课程查询记录，教师房主改分和删除记录，校验回答、题目、房间、学生及课程对应关系。累计分从有效记录求和 |
+| T055 批量加分 | 最多 200 条选择，1–10 分，按房间稳定顺序加锁，去重和已评分跳过，逐项返回 SUCCESS / SKIPPED / FAILED，同一请求在一个事务内提交 |
+| T056 Excel | Apache POI 生成真实 `.xlsx`：本节课按题目展开并合计，整学期按课堂展开并累计；两者均附评分明细，保留累计 CSV 接口 |
+| T057 历史 CSV | 房主按房间和 UTC 时间范围导出，分批流式读取，UTF-8 BOM、双引号转义、保留逗号换行，防止文本被表格软件作为公式执行 |
+| T058 AI 调度 | 持久化 PENDING / RUNNING / SUCCEEDED / FAILED，保存输入快照与结果，查询状态，WebSocket 向任务所有者发送 `ai_task` |
+| T059 AI 容错 | 沿用上游 35 秒请求超时，记录失败历史，失败任务最多尝试三次，手动重试；重启时 RUNNING 标记为失败，允许受控重试 |
+| T060 房间到期 | 默认创建或重新开启后 24 小时到期，房主可设定或取消期限。每 10 秒关闭过期房间，清空房号并广播结束状态，写入接口也校验到期 |
+| T061 旧数据归档 | 默认每小时标记已结束房间中超过 180 天的消息和成绩为归档。保留原记录及 archivedAt，查询、累计分和导出继续包含归档数据 |
 
-### 本轮课堂联调接口
+### 新增接口
 
-| 方法与路径 | 用途 |
-| --- | --- |
-| `GET /api/me` | 查询当前登录身份与角色 |
-| `GET /api/courses`、`GET /api/courses/{courseId}/rooms` | 教师列出自己的课程班和房间，供页面刷新后恢复选择 |
-| `POST /api/courses`、`POST /api/courses/{courseId}/rooms` | 教师创建课程班和房间，房号由后端生成 |
-| `POST /api/rooms/join` | 学生输入六位房号加入房间 |
-| `POST /api/rooms/{roomId}/questions` | 教师发布问题，可设置对同学匿名及回答公开状态 |
-| `GET /api/rooms/{roomId}/questions/current` | 查看房间当前问题 |
-| `POST /api/questions/{questionId}/answers` | 学生提交回答，作者取自登录身份 |
-| `GET /api/questions/{questionId}/answers` | 根据教师/学生身份及公开设置返回回答 |
-| `PATCH /api/questions/{questionId}/answering`、`PATCH /api/questions/{questionId}/visibility` | 教师结束作答或公开回答 |
-| `POST /api/answers/{answerId}/score` | 教师为已保存的回答加分，只需 `{ "points": 2 }` |
-| `PUT /api/answers/{answerId}/score` | 设置回答当前分数；3 改 5 后总分只增加 2；重复设置同一分数不重复计分 |
-| `GET /api/courses/{courseId}/scores/students/{studentId}` | 教师查看该学生按题明细与总分 |
-| `GET /api/courses/{courseId}/scores/me` | 学生只查看自己的按题明细与总分 |
+所有接口使用已有 Bearer JWT。房间读取投票要求成员身份，管理投票、设置到期与导出历史要求房主，成绩接口要求教师且拥有相关房间，AI 任务查询与重试要求任务创建者兼房主。
 
-`GET /api/courses/{courseId}/scores`、`/records`、`/export` 对真实课程班校验教师归属；未得分的已加入学生以 0 分出现。新页面应使用已保存回答的加分接口。完整请求格式见 [CLASSROOM_API.md](CLASSROOM_API.md)。
+| 方法 | 路径 | 请求或用途 |
+| --- | --- | --- |
+| GET / POST | `/api/rooms/{roomId}/polls` | 列表或创建 `{question, options, maxChoices, closesAt}`，选项为 2–20 项 |
+| PUT | `/api/rooms/{roomId}/polls/{id}` | 首次投票前修改选项、选择上限和截止时间 |
+| PUT / DELETE | `/api/rooms/{roomId}/polls/{id}/ballot` | `{choices:[0,2]}` 替换选择，或取消全部选择 |
+| POST | `/api/rooms/{roomId}/polls/{id}/close` | 截止投票 |
+| GET | `/api/rooms/{roomId}/questions/ranking` | 讲座问题票数排序 |
+| POST | `/api/scores/batch` | `{courseId,answerIds:[1,2],points:3}`，返回逐项结果 |
+| PUT | `/api/answers/{id}/score` | `{courseId,points:5}` 设置当前分数 |
+| DELETE | `/api/scores/{id}` | 删除单条加分记录 |
+| GET | `/api/courses/{courseId}/scores/export.xlsx` | 整学期 Excel，同一课程班 ID 下的课堂按创建时间展开 |
+| GET | `/api/courses/{courseId}/scores/rooms/{roomId}/export.xlsx` | 本节课 Excel，逐题得分及本节课合计 |
+| GET | `/api/rooms/{roomId}/history` | `from`、`to`、`page`、`size`，结束时间不包含在内，每页最多 200 条 |
+| GET | `/api/rooms/{roomId}/history/export` | `from`、`to` 为 ISO-8601 时间，省略则导出截至请求时的历史 |
+| PUT | `/api/rooms/{roomId}/deadline` | `{endAt:"2026-12-01T10:00:00Z"}`，null 取消到期 |
+| POST / GET | `/api/rooms/{roomId}/ai-tasks` | 创建 `{action:"keywords",questionId:1}` 或列出最近 30 项；action 还支持 viewpoints、merge |
+| GET | `/api/ai-tasks/{id}` | 任务状态、尝试次数、失败历史与结果 |
+| POST | `/api/ai-tasks/{id}/retry` | 失败后重新排队，保留输入快照 |
 
-## 当前状态
+历史消息与成绩的归档采用逻辑标记，适合当前 H2 单实例部署。自动规则由 `app.rooms.lifetime-hours`、`app.archive.retention-days` 和对应检查间隔配置；期限设为 0 可关闭默认规则。所有任务可通过 `app.jobs.enabled=false` 关闭，便于测试。归档保留数据体积，需要物理冷热分库时再迁移存储。
 
-- 加分和点赞数据保存在本地 H2 数据库，重启服务后仍在；测试使用独立的内存数据库。
-- 原 `POST` 接口对同一回答只能首次加分，重复提交返回 HTTP 409；新的 `PUT` 接口可设置或替换当前分数，重复设置不重复累计。同一用户对同一问题只能保留一个赞。
-- 已运行 Gradle 测试，并验证加分、累计查询、CSV 导出和点赞接口。
-- 新课堂链路使用真实保存的课程、房间、问题、回答数据，但登录账号仍是临时演示账号；后端 A 的正式用户体系和前端 A 页面尚未接入。CSV 中的 `studentName` 当前暂用登录名。AI 任务调度尚未实现。
-- 原 `POST /api/scores` 手填 ID 接口仅供 `admin` 在 `course-1` 旧演示页使用，正式课堂联调请使用 `POST /api/answers/{answerId}/score`。
+### 本地验证
 
-## Python AI 服务联调
+在 JDK 25 下执行 `./gradlew test`。当前共 39 项测试通过。新增 `BackendBTasksIntegrationTests` 覆盖多选限制、取消和截止、并发重复选票、批量去重、改分删除、课程越权、真实 Excel 解析、历史 CSV 转义、归档后查询、房间过期、AI 成功/失败、超时、重启恢复、结果定向推送与重试上限、讲座排行。
 
-Java 后端通过 Python AI 服务提供四项能力：学生提交回答或提问时自动检测敏感词；回答房间按当前题目的全部回答生成关键词、归纳观点；提问房间按全部学生提问汇总相似问题。前端只请求 Java。默认 Python 地址为 `http://localhost:8000`，可用 `AI_SERVICE_BASE_URL` 覆盖。路径、JSON 格式、权限和错误处理见 [AI_INTEGRATION.md](AI_INTEGRATION.md)。
+手动试用时，教师先创建课堂并发题，学生作答后打开成绩册，可批量加分、改分、删除记录和下载 Excel；小组房主创建并开始讨论，再创建多选投票，由另一账号选择和取消。房间底部可设置到期时间及导出历史。AI 助教使用新的持久化任务，刷新后再次打开相同功能可查询未完成任务。未启动 Python 时会记录失败并显示重试入口。
+
+### 成绩 Excel 的统计范围
+
+课程班 ID 用于标识某一学期的一门课程（例如 `software-2026-fall-01`），不同学期应使用不同 ID；系统尚未单独维护学期实体。每个课堂房间计为一次课，重新开启同一房间不会新增一次课。成绩册页面显示当前房间各题及本节课合计；“导出整学期 Excel”覆盖该课程班 ID 下的所有课堂，包括已结束和归档记录。没有课程班 ID 的独立房间使用本节课导出。
+
+两个 Excel 都包含学号、姓名、账号；本节课表按题目顺序展开，学期表按课堂创建时间排序并显示课堂名和创建时间。另附“评分明细”工作表，包含课堂、题号、题目、回答、得分及评分时间（北京时间）。学号作为文本保留前导零，回答内容作为文本写入，不执行公式。名册包含参与房间的学生、提交回答者和已有评分者；未作答与未评分分别标注，合计只统计已记录加分，不自动折算百分制成绩或认定出勤。
+
+### 2026-12-01 回归检查
+
+新增边界用例验证跨房间并发 AI 提交及重试均受每用户三个待处理任务的限制、投票问题编辑持久化、调度器关闭前的房间到期写入限制。`HistoryHttpExportTests` 使用真实 HTTP、JWT 和 201 条跨页消息验证 CSV 完整传输，同时检查非房主与未登录请求被拒绝，避免 MockMvc 模拟身份掩盖异步认证问题。
+
+前端以服务端房间的课程班 ID 为准，不再允许仅修改浏览器缓存的“保存课程班 ID”；关联课程班需在创建课堂时设置。到期表单回填已有时间。投票轮询同步另一窗口保存的选择，同时保留本窗口尚未提交的草稿。
+
+浏览器边界回归脚本：`tests/backend-b-browser-regression.cjs`，可用 `CLASSROOM_URL` 指定本地地址、`PLAYWRIGHT_MODULE` 指定 Playwright 模块、`CHROME_PATH` 指定 Chrome 可执行文件。脚本新建独立测试账号及房间，覆盖课程缓存、手机布局、到期表单、真实历史 CSV 下载、跨窗口投票同步与自动到期禁用。另已用真实 Python 服务验证中断后失败记录、刷新恢复同一任务、恢复服务后重试成功及失败历史保留。

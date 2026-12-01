@@ -36,6 +36,30 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     return (err && err.message) || 'AI 请求失败，请稍后重试。';
   }
 
+  async function taskResult(action, ctx) {
+    const storageKey = `wenjian.ai-task:${ctx.room.id}:${action}:${ctx.question?.id || ''}`;
+    let task;
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try { task = await api('/api/ai-tasks/' + saved); } catch { localStorage.removeItem(storageKey); }
+    }
+    if (!task) {
+      task = await api(`/api/rooms/${ctx.room.id}/ai-tasks`, { method: 'POST', body: { action, questionId: ctx.room.modeCode === 0 ? ctx.question?.id : null } });
+      localStorage.setItem(storageKey, task.id);
+    }
+    if (task.status === 'FAILED') {
+      throw Object.assign(new Error(`任务失败（${task.error}）。${task.attempts < 3 ? '可点击重试。' : '已达到三次尝试上限。'}`), { task });
+    }
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (task.status === 'SUCCEEDED') { localStorage.removeItem(storageKey); return task.result; }
+      if (task.status === 'FAILED') throw Object.assign(new Error(`任务失败（${task.error}）`), { task });
+      subtitle.textContent = task.status === 'RUNNING' ? '正在整理，离开页面后也可重新查看' : '任务已接收，等待处理';
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      task = await api('/api/ai-tasks/' + task.id);
+    }
+    throw new Error('任务仍在处理中，请稍后重新打开此功能查看。');
+  }
+
   async function execute(action) {
     const ctx = getContext();
     menu(false);
@@ -56,7 +80,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
       if (action === 'keywords') {
         const answers = (ctx.room.modeCode===1 ? ctx.questions : ctx.answers).map(a=>a.content);
         if (!answers.length) { show('还没有回答', '当前题目还没有学生回答。', ''); return; }
-        data = await api('/api/ai/v1/wordcloud/extract', { method: 'POST', body: { texts:answers,top_n:30 }, timeout: 45000 });
+        data = await taskResult('keywords', ctx);
         subtitle.textContent = ctx.room.modeCode===1?'本场讲座 · 全部提问':'当前题目 · 全部学生回答';
         const words = (data && data.words) || [];
         content.innerHTML = words.length
@@ -65,7 +89,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
       } else if (action === 'viewpoints') {
         const answers = ctx.answers.map((a) => a.content);
         if (!answers.length) { show('还没有回答', '当前题目还没有学生回答。', ''); return; }
-        data = await api('/api/ai/v1/viewpoints/summarize', { method: 'POST', body: { question: ctx.question.content, answers }, timeout: 45000 });
+        data = await taskResult('viewpoints', ctx);
         subtitle.textContent = '当前题目 · 全部学生回答';
         const viewpoints = (data && data.viewpoints) || [];
         content.innerHTML = note(data) + (viewpoints.length
@@ -74,7 +98,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
       } else {
         const questions = ctx.questions.map((q) => q.content);
         if (questions.length < 2) { show('问题还不够', '至少需要两个问题才能进行相似汇总。', ''); return; }
-        data = await api('/api/ai/v1/questions/merge', { method: 'POST', body: { questions }, timeout: 45000 });
+        data = await taskResult('merge', ctx);
         subtitle.textContent = '本讲座 · 全部学生提问';
         const groups = (data && data.groups) || (data && data.merged ? [data] : []);
         content.innerHTML = note(data) + (groups.length
@@ -83,6 +107,15 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
       }
     } catch (e) {
       content.innerHTML = `<p class="ai-error">${esc(friendlyError(e))}</p>`;
+      if (e.task && e.task.attempts < 3) {
+        const retry = document.createElement('button'); retry.textContent = '重试任务';
+        retry.onclick = async () => {
+          retry.disabled = true;
+          try { await api('/api/ai-tasks/' + e.task.id + '/retry', { method: 'POST' }); await execute(action); }
+          catch (error) { content.textContent = error.message; }
+        };
+        content.append(retry);
+      }
     } finally {
       busy = false;
     }

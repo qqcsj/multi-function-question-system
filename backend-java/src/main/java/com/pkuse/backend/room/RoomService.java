@@ -10,18 +10,23 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RoomService {
   private final RoomRepository repository;
+  private final long lifetimeHours;
   private final RoomMemberRepository roomMemberRepository;
   private final RoomConnectionRegistry roomConnectionRegistry;
 
   public RoomService(
       RoomRepository repository,
       RoomMemberRepository roomMemberRepository,
-      RoomConnectionRegistry roomConnectionRegistry) {
+      RoomConnectionRegistry roomConnectionRegistry,
+      @org.springframework.beans.factory.annotation.Value("${app.rooms.lifetime-hours:24}")
+          long lifetimeHours) {
+    this.lifetimeHours = lifetimeHours;
     this.repository = repository;
     this.roomMemberRepository = roomMemberRepository;
     this.roomConnectionRegistry = roomConnectionRegistry;
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public Room create(RoomCreationRequest request, String username, Roles role) {
     String name = validateName(request.name());
     if (request.modeCode() == null) {
@@ -50,10 +55,15 @@ public class RoomService {
                 discussion,
                 visible,
                 validateCourseId(request.courseId())));
+    if (lifetimeHours > 0) {
+      room.setEndAt(java.time.Instant.now().plus(java.time.Duration.ofHours(lifetimeHours)));
+      repository.save(room);
+    }
     addMember(room, username);
     return room;
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public Room join(RoomJoinRequest request, String username) {
     if (request.code() == null || request.code().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "code is required");
@@ -62,7 +72,8 @@ public class RoomService {
         repository
             .findByCode(request.code())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
-    if (room.getState() == RoomState.ENDED) {
+    if (room.getState() == RoomState.ENDED
+        || (room.getEndAt() != null && !room.getEndAt().isAfter(java.time.Instant.now()))) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found");
     }
     addMember(room, username);
@@ -88,7 +99,11 @@ public class RoomService {
     return new RoomCode(room.getCode());
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public UpdateResult updateSettings(Long roomId, String username, RoomSettingsRequest request) {
+    repository
+        .lockById(roomId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
     Room room = getRoom(roomId);
     if (!room.getUsername().equals(username)) {
       throw new ResponseStatusException(
@@ -112,10 +127,15 @@ public class RoomService {
             + ",\"visible\":"
             + settings.visible()
             + "}}";
-    roomConnectionRegistry.broadcast(roomId, payload);
+    com.pkuse.backend.common.RoomEvents.afterCommit(
+        () -> roomConnectionRegistry.broadcast(roomId, payload));
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public UpdateResult changeState(Long roomId, String username, StateUpdateRequest request) {
+    repository
+        .lockById(roomId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
     Room room = getRoom(roomId);
     if (!room.getUsername().equals(username)) {
       throw new ResponseStatusException(
@@ -137,7 +157,11 @@ public class RoomService {
     return new UpdateResult("state updated");
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public RoomCode reopen(Long roomId, String username) {
+    repository
+        .lockById(roomId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
     Room room = getRoom(roomId);
     if (!room.getUsername().equals(username)) {
       throw new ResponseStatusException(
@@ -148,6 +172,8 @@ public class RoomService {
     }
     String newCode = generateRoomCode();
     room.reopen(newCode);
+    if (lifetimeHours > 0)
+      room.setEndAt(java.time.Instant.now().plus(java.time.Duration.ofHours(lifetimeHours)));
     repository.save(room);
     broadcastState(roomId, room);
     return new RoomCode(newCode);
@@ -161,7 +187,8 @@ public class RoomService {
             + ",\"code\":"
             + code
             + "}}";
-    roomConnectionRegistry.broadcast(roomId, payload);
+    com.pkuse.backend.common.RoomEvents.afterCommit(
+        () -> roomConnectionRegistry.broadcast(roomId, payload));
   }
 
   private void requireMember(Room room, String username) {
