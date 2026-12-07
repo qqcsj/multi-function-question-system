@@ -245,7 +245,8 @@ function confirmLogout() {
   openDialog('确认退出登录吗？','<p>退出后将回到登录页面。</p>',async()=>logout(),'确认');
 }
 function editProfile() {
-  openDialog('个人资料',field('姓名','displayName','','text',`value="${esc(state.me?.displayName || '')}" maxlength="64" required`)+field('学号','studentId','','text',`value="${esc(state.me?.studentId || '')}" maxlength="64"`),async f=>{
+  const numberLabel = profileNumberLabel(state.role);
+  openDialog('个人资料',field('姓名','displayName','','text',`value="${esc(state.me?.displayName || '')}" maxlength="64" required`)+field(numberLabel,'studentId','','text',`value="${esc(state.me?.studentId || '')}" maxlength="64"`),async f=>{
     state.me=await api('/api/users/me',{method:'PUT',body:{displayName:f.get('displayName').trim(),studentId:f.get('studentId').trim()}});
     render();
   },'保存');

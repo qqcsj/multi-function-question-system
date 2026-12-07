@@ -96,9 +96,15 @@ const AnswerWall = {
     <p v-if="!visible.length" class="helper wall-empty">{{items.length?'没有匹配的回答':'暂无回答'}}</p>
   </section>`
 };
+function profileNumberLabel(role) {
+  if (role?.toLowerCase() === 'teacher') return '教职工号';
+  if (role?.toLowerCase() === 'admin') return '管理员号';
+  return '学号';
+}
+
 const SignIn = {
   emits:['submit-auth'],
-  data:()=>({mode:'login'}),
+  data:()=>({mode:'login',role:'student'}),
   template: `<div class="signin-layout">
     <aside class="signin-board chalkboard" aria-label="课堂回答示例">
       <a class="brand" href="/"><span class="brand-symbol">问</span>问间</a>
@@ -122,12 +128,12 @@ const SignIn = {
           <small v-if="mode==='register'" id="username-format">账号可用 3–32 个英文字母、数字或下划线。</small>
           <template v-if="mode==='register'">
             <ui-input label="姓名（选填）" name="displayName" maxlength="64" autocomplete="name"/>
-            <ui-input label="学号（选填）" name="studentId" maxlength="64"/>
+            <ui-input :label="profileNumberLabel(role) + '（选填）'" name="studentId" maxlength="64"/>
           </template>
           <ui-input label="密码" name="password" type="password" required minlength="6" :autocomplete="mode==='login'?'current-password':'new-password'"/>
           <fieldset><legend>身份</legend><div class="role-options">
-            <label v-for="(label,role) in {student:'学生',teacher:'教师',admin:'管理员'}" :key="role">
-              <input type="radio" name="role" :value="role" :checked="role==='student'">{{label}}
+            <label v-for="(label,value) in {student:'学生',teacher:'教师',admin:'管理员'}" :key="value">
+              <input type="radio" name="role" :value="value" v-model="role">{{label}}
             </label>
           </div></fieldset>
           <small v-if="mode==='login'">请选择注册时使用的身份。</small>
@@ -140,7 +146,7 @@ const SignIn = {
       </div>
     </section>
   </div>`,
-  setup:()=>({FormData})
+  setup:()=>({FormData,profileNumberLabel})
 };
 
 /* The Java /ws endpoint sends JSON text frames; listeners receive decoded events. */
