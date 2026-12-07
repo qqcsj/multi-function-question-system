@@ -155,6 +155,9 @@ public class MessageService {
               + replyToId
               + ",\"displayName\":"
               + json(displayName)
+               + (reveal && message.getTypeCode() == MessageType.ANSWER.getCode()
+                   ? ",\"username\":" + json(message.getUsername())
+                   : "")
               + "}}";
         });
   }

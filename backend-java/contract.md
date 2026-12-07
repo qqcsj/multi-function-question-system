@@ -52,6 +52,7 @@
 
 - `POST /api/rooms/{roomId}/messages`，请求体 `MessageSendRequest`：仅房间成员可发；成功返回 `201 Created` + `Message`，并通过 WebSocket 向房间内全体用户广播 `{"type":"message","data":{"id","typeCode","content","replyToId","displayName"}}`。
 - 广播按房间匿名设置（按接收者差异化）：匿名房间普通成员收到 `displayName=匿名`，教师/创建者/管理员收到 `匿名(真实显示名)`；非匿名房间收到真实 `displayName`。存储始终记录真实 `username`。
+- 回答广播仅向教师、房间创建者和管理员附带 `username`，用于实时成绩册和评分。
 - 发消息前做敏感词检测：命中敏感词返回 `422 Unprocessable Entity`（reason 为 `sensitive content`），不落库、不广播；AI 服务不可用时放行落库。
 - `type=ANSWER` 且带 `replyToId` 时校验「每题一答」：同一用户对同一问题重复回答返回 `409 Conflict`。
 - 失败：`400 Bad Request`（typeCode 缺省/非法或 content 非法）、`403 Forbidden`（非成员）、`404 Not Found`（房间不存在）、`409 Conflict`（重复回答）、`422 Unprocessable Entity`（敏感内容）。

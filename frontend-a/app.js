@@ -6,7 +6,6 @@
 
 /* ---------- 工具 ---------- */
 const $ = (s) => document.querySelector(s);
-const $$ = (s) => Array.from(document.querySelectorAll(s));
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const time = (t) => (t ? new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '');
@@ -55,7 +54,8 @@ const state = Vue.reactive({
   ownQuestionIds: new Set(),
   votedQuestionIds: new Set(),
 });
-const drafts = {};
+const answerDrafts = new Map();
+const chatDraft = Vue.ref('');
 const roomView = Vue.ref('class');
 const rosterAnswers = Vue.ref({});
 const scoreRecords = Vue.ref([]);
@@ -181,7 +181,6 @@ function addMessage(m, viaWs) {
     return;
   }
   state.messages.push(m);
-  if (m.typeCode === 2) drafts.answer = '';
   if (m.typeCode === 2) state.questionId = String(m.id);
   render();
 }
@@ -344,6 +343,8 @@ function logout(clearRoom=true) {
   state.token = null; state.role = null; state.username = null; state.me = null;
   state.room = null; state.messages = []; state.settings = null; state.stateCode = 0;
   state.questionId = null; state.ownAnswerIds = new Set();
+  answerDrafts.clear();
+  chatDraft.value = '';
   store.auth = null;
   realtime.close();
   if ($('#dialog').open) $('#dialog').close();
@@ -391,7 +392,11 @@ function teacherControls(settings) {
 
 function answerRows(questionId) {
   const rows = new Map((rosterAnswers.value[questionId] || []).map(a => [String(a.id), a]));
-  for (const answer of answers(questionId)) rows.set(String(answer.id), answer);
+  for (const answer of answers(questionId)) {
+    const id = String(answer.id);
+    const rosterAnswer = rows.get(id);
+    rows.set(id, { ...rosterAnswer, ...answer, username: answer.username || rosterAnswer?.username });
+  }
   return [...rows.values()];
 }
 
@@ -408,16 +413,31 @@ function answerForm(q, settings) {
   if (state.answeredQuestionIds.has(String(q.id))) return '<div class="answer-form"><label class="field">我的回答已提交</label><p class="helper">服务端已确认本题提交，请勿重复作答。</p><span class="tag">已记录</span></div>';
   const disabled = !roomStarted() ? 'disabled' : '';
   return `<form id="answer-form" class="answer-form"><label class="field" for="answer-text">写下你的思考</label>
-    <textarea id="answer-text" data-draft="answer" name="answer" maxlength="500" required placeholder="试着说明你的观点，也给出理由……" ${disabled}></textarea>
+    <textarea id="answer-text" data-question-id="${esc(q.id)}" name="answer" maxlength="500" required placeholder="试着说明你的观点，也给出理由……" ${disabled}></textarea>
     <div class="actions"><small>${roomStarted() ? '每题可提交一次。' : '课堂尚未开始，暂不能作答。'}</small><button class="primary" ${disabled}>提交回答</button></div></form>`;
 }
 
-function discussionSection(settings) {
-  const open = settings.discussion && !roomEnded();
-  return `<section class="panel"><div class="panel-title"><h2>讨论区</h2><span class="tag ${open ? '' : 'warm'}">${settings.discussion ? (roomEnded() ? '已结束' : '开放中') : '暂未开放'}</span></div>
-    <div class="discussion-log" id="discussion-log">${discussions().map((c) => `<article class="chat"><div class="chat-meta"><span>${esc(c.displayName ?? '同学')}</span><time>${time(c.createdAt)}</time></div><p>${esc(c.content)}</p></article>`).join('') || '<p class="helper">讨论从一个想法开始。</p>'}</div>
-    <form id="chat-form" class="chat-form"><input id="chat-text" data-draft="chat" name="content" aria-label="讨论内容" maxlength="500" placeholder="${open ? '分享一个想法……' : '等待开放讨论'}" ${open ? '' : 'disabled'}><button aria-label="发送讨论" class="primary" ${open ? '' : 'disabled'}>发送</button></form></section>`;
-}
+const DiscussionPanel = {
+  setup() {
+    const enabled = Vue.computed(() => state.settings?.discussion);
+    const open = Vue.computed(() => enabled.value && !roomEnded());
+    return { enabled, open, roomEnded, messages: Vue.computed(discussions), chatDraft, time };
+  },
+  template: `<section class="panel">
+    <div class="panel-title"><h2>讨论区</h2><span class="tag" :class="{warm: !open}">{{ enabled ? (roomEnded() ? '已结束' : '开放中') : '暂未开放' }}</span></div>
+    <div class="discussion-log" id="discussion-log">
+      <article v-for="message in messages" :key="message.id" class="chat">
+        <div class="chat-meta"><span>{{ message.displayName ?? '同学' }}</span><time>{{ time(message.createdAt) }}</time></div>
+        <p>{{ message.content }}</p>
+      </article>
+      <p v-if="!messages.length" class="helper">讨论从一个想法开始。</p>
+    </div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-text" v-model="chatDraft" name="content" aria-label="讨论内容" maxlength="500" :placeholder="open ? '分享一个想法……' : '等待开放讨论'" :disabled="!open">
+      <button aria-label="发送讨论" class="primary" :disabled="!open">发送</button>
+    </form>
+  </section>`,
+};
 
 async function loadRosterAnswers() {
   const room = state.room;
@@ -479,15 +499,11 @@ function scoresSection() {
 }
 
 const lectureQuestions=Vue.computed(()=>questions().slice().sort((a,b)=>(state.votes[b.id]||0)-(state.votes[a.id]||0)||b.id-a.id));
-function groupBody(room, settings) {
-  const right = `${isTeacher() ? teacherControls(settings) : ''}${discussionSection(settings)}`;
-  return `<div class="work-grid"><div><section class="chalkboard class-board"><div class="board-question"><small>小组讨论</small><h2>${esc(room.name)}</h2></div>
-    <p>在讨论区向组员发送消息。</p></section></div>
-    <div>${right}</div></div>`;
-}
-
-function restoreDrafts() {
-  for (const el of $$('[data-draft]')) if (drafts[el.dataset.draft] != null) el.value = drafts[el.dataset.draft];
+function restoreAnswerDraft() {
+  const input = $('#answer-text');
+  if (!input) return;
+  const draft = answerDrafts.get(input.dataset.questionId) ?? '';
+  if (input.value !== draft) input.value = draft;
 }
 
 /* ---------- 动作 ---------- */
@@ -532,7 +548,8 @@ function enterRoom(room) {
   state.votedQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.votes:'+state.username+':'+room.id)||'[]'));
   state.ownAnswerIds = new Set(JSON.parse(localStorage.getItem('wenjian.answers:'+state.username+':'+room.id)||'[]'));
   state.answeredQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.answeredQuestions:'+state.username+':'+room.id)||'[]'));
-  drafts.answer = drafts.chat = '';
+  answerDrafts.clear();
+  chatDraft.value = '';
   render();
   window.scrollTo(0, 0);
   subscribeToRoom(room);
@@ -572,7 +589,6 @@ async function loadRoomQuestions() {
 }
 
 function selectQuestion(questionId) {
-  drafts.answer = '';
   state.questionId = String(questionId);
   render();
   loadQuestionAnswers(String(questionId));
@@ -581,11 +597,20 @@ function selectQuestion(questionId) {
 async function loadQuestionAnswers(questionId) {
   const room = state.room;
   if (!room || questionId == null) return;
+  const knownAnswerIds = isTeacher() && room.modeCode === 0
+    ? new Set(answers(questionId).map(answer => String(answer.id)))
+    : null;
   try {
     const list = await api(`/api/rooms/${room.id}/questions/${encodeURIComponent(questionId)}/answers`);
     if (state.room !== room || String(state.questionId) !== String(questionId)) return; // 已切换问题或离开
     const current = list || [];
-    state.messages = state.messages.filter(m => m.typeCode !== 1 || String(m.replyToId)!==String(questionId)).concat(current);
+    const returnedIds = new Set(current.map(answer => String(answer.id)));
+    const newAnswers = knownAnswerIds ? answers(questionId).filter(answer => {
+      const id = String(answer.id);
+      return !knownAnswerIds.has(id) && !returnedIds.has(id);
+    }) : [];
+    state.messages = state.messages.filter(m => m.typeCode !== 1 || String(m.replyToId) !== String(questionId))
+      .concat(current, newAnswers);
     for (const a of current) {
       if (a.username === state.username || a.isMine === true) { state.ownAnswerIds.add(String(a.id)); state.answeredQuestionIds.add(String(questionId)); }
     }
@@ -622,7 +647,8 @@ async function leaveRoom() {
   try { await api('/api/rooms/leave', { method: 'POST' }); } catch {}
   state.room = null; state.messages = []; state.settings = null; state.questionId = null;
   state.stateCode = 0; state.ownAnswerIds = new Set();
-  drafts.answer = '';
+  answerDrafts.clear();
+  chatDraft.value = '';
   render();
   aiTools?.update();
 }
@@ -638,7 +664,8 @@ async function sendMessage(typeCode, content, replyToId) {
     if (state.room===room && typeCode===1 && err.status===409 && /already answered/i.test(err.message)) {
       state.answeredQuestionIds.add(String(replyToId));
       localStorage.setItem('wenjian.answeredQuestions:'+state.username+':'+room.id,JSON.stringify([...state.answeredQuestionIds]));
-      drafts.answer=''; render();
+      answerDrafts.delete(String(replyToId));
+      render();
       await loadQuestionAnswers(replyToId);
       throw new Error('本题已经提交过，已恢复提交状态。');
     }
@@ -647,6 +674,7 @@ async function sendMessage(typeCode, content, replyToId) {
   }
   if(state.room!==room)return msg;
   if (typeCode === 1) {
+    answerDrafts.delete(String(replyToId));
     state.ownAnswerIds.add(String(msg.id)); state.answeredQuestionIds.add(String(replyToId));
     localStorage.setItem('wenjian.answeredQuestions:'+state.username+':'+room.id,JSON.stringify([...state.answeredQuestionIds]));
   }
@@ -831,18 +859,24 @@ document.addEventListener('submit', async (e) => {
     const q = questions().find((x) => String(x.id) === String(state.questionId)) || questions().at(-1);
     if (!q) return toast('还没有问题');
     const content = new FormData(form).get('answer').trim();
-    if (content) { try { await sendMessage(1, content, q.id); drafts.answer = ''; toast('回答已提交'); } catch (err) { toast(err.message); } }
+    if (content) { try { await sendMessage(1, content, q.id); toast('回答已提交'); } catch (err) { toast(err.message); } }
     return;
   }
   if (form.id === 'chat-form') {
-    const content = new FormData(form).get('content').trim();
-    if (content) { try { await sendMessage(0, content); drafts.chat = ''; } catch (err) { toast(err.message); } }
+    const room = state.room;
+    const draft = new FormData(form).get('content');
+    if (draft.trim()) {
+      try {
+        await sendMessage(0, draft.trim());
+        if (state.room === room && chatDraft.value === draft) chatDraft.value = '';
+      } catch (err) { toast(err.message); }
+    }
     return;
   }
 });
 
 document.addEventListener('input', (e) => {
-  if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value;
+  if (e.target.id === 'answer-text') answerDrafts.set(e.target.dataset.questionId, e.target.value);
 });
 $('#leave').onclick = () => openDialog('退出当前房间？', '<p>退出后回到工作空间，房间仍会继续。</p>', async () => { await leaveRoom(); }, '确认退出');
 /* ---------- 启动 ---------- */
@@ -899,7 +933,7 @@ function showInvitation() {
 }
 const activeQuestion = Vue.computed(()=>questions().find(q=>String(q.id)===String(state.questionId)) || questions().at(-1));
 const workspace = Vue.createApp({
-  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience },
+  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience, DiscussionPanel },
   setup() {
     const canGrade = Vue.computed(() => isTeacher() && state.room?.modeCode === 0);
     const canProject = Vue.computed(() => isTeacher() && state.room?.modeCode < 2);
@@ -908,8 +942,8 @@ const workspace = Vue.createApp({
       : []);
     return { state, roomView, labels: STATES, modes: MODES, recentRooms, auth, restoreRoom,
       q: activeQuestion, questions, answerRows, visibleAnswers, isTeacher, canGrade, canProject,
-      selectQuestion, questionCard, answerForm, teacherControls, discussionSection, scoresSection,
-      lectureQuestions, groupBody, roomEnded, scoreAnswer, sendMessage, vote };
+       selectQuestion, questionCard, answerForm, teacherControls, scoresSection,
+       lectureQuestions, roomEnded, scoreAnswer, sendMessage, vote };
   },
   template: `
     <teleport to="#room-toolbar" v-if="state.room">
@@ -968,23 +1002,27 @@ const workspace = Vue.createApp({
           <section v-if="isTeacher() && q" class="panel question-scores">
             <div class="panel-title"><h2>本题加分</h2></div>
             <div class="panel-body">
-              <p v-for="a in visibleAnswers.filter(a=>state.scores[a.id])" :key="a.id"><span class="grade-points">+{{state.scores[a.id]}}</span> {{a.displayName||'同学'}}</p>
+              <p v-for="a in visibleAnswers.filter(a=>state.scores[a.id])" :key="a.id"><span class="grade-points">+{{state.scores[a.id]}}</span> {{state.settings.anonymous ? '匿名' : a.displayName || '同学'}}</p>
               <p v-if="!visibleAnswers.some(a=>state.scores[a.id])" class="helper">在回答下方选择分值。</p>
               <button data-action="view-grades" class="quiet">查看成绩册</button>
             </div>
           </section>
-          <div v-html="discussionSection(state.settings)"></div>
+          <discussion-panel/>
         </aside>
       </div>
       <div v-else-if="state.room.modeCode===1" class="lecture-layout" :class="{'teacher-lecture':isTeacher()}">
         <lecture-stage :room="{...state.room,...state.settings}" :items="lectureQuestions" :votes="state.votes" :ended="roomEnded()" :teacher="isTeacher()"/>
         <lecture-audience :items="lectureQuestions" :votes="state.votes" :mine="state.ownQuestionIds" :voted="state.votedQuestionIds"
           :ended="roomEnded()" :send="sendMessage" :vote="vote"/>
-        <aside class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><div v-html="discussionSection(state.settings)"></div></aside>
+        <aside class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></aside>
       </div>
-      <div v-else v-html="groupBody(state.room,state.settings)"></div>
+      <div v-else class="work-grid">
+        <div><section class="chalkboard class-board"><div class="board-question"><small>小组讨论</small><h2>{{state.room.name}}</h2></div>
+          <p>在讨论区向组员发送消息。</p></section></div>
+        <div><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></div>
+      </div>
     </div>`,
-  updated() { restoreDrafts(); }
+  updated() { restoreAnswerDraft(); }
 });
 for (const [name,component] of Object.entries(ClassroomUI)) workspace.component('Ui'+name,component);
 workspace.mount('#app');
