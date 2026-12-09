@@ -277,9 +277,12 @@ function editProfile() {
 function renderChrome() {
   const nav = $$('#nav button');
   const inRoom = !!state.room;
+  $('#topbar').hidden = !state.token;
+  $('#nav').hidden = !inRoom;
   nav.forEach((b) => {
     b.hidden = b.dataset.view === 'scores' && !(inRoom && state.room.modeCode === 0);
-    b.classList.toggle('active', b.dataset.view === (state.view === 'scores' ? 'scores' : 'class'));
+    if (b.dataset.view === (state.view === 'scores' ? 'scores' : 'class')) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   });
   if (state.room) {
     $('#breadcrumb').textContent = (state.view === 'scores' ? '课堂成绩 · ' : '') + `${MODES[state.room.modeCode]?.label || '房间'} · ${state.room.code ?? '—'}`;
@@ -390,8 +393,6 @@ function logout(clearRoom=true) {
 }
 
 /* ---------- 工作空间（大厅） ---------- */
-const phrases = ['听见每一个声音','看见每一种思考','连接每一份灵感'];
-const thoughtLines = ['我想到了另一种可能……', '可以举一个生活中的例子吗？', '这个观点，我想再补充一点。', '原来还可以这样理解！', '如果换一个条件呢？', '好的问题，值得一起思考。', '我有一个不同的角度。', '这个例子让我明白了。', '我们可以一起验证一下。', '我想把这两个想法连起来。', '等一下，这里很有意思。', '如果是我，我会这样做……'];
 const recentRooms = Vue.ref([]);
 function readRooms() {
   try { return JSON.parse(localStorage.getItem('wenjian.rooms:'+state.username) || '[]'); }
@@ -880,6 +881,16 @@ async function refreshVotes() {
   }));
 }
 
+async function scoreWallAnswer(answer, points) {
+  if (points == null) return scoreDialog(answer.id, answer.username);
+  try {
+    await score(answer.id, answer.username, points, answer.replyToId);
+    toast('评分已保存');
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 async function scoreDialog(answerId, suggestedStudent) {
   const room = state.room;
   const answer = [...state.messages, ...Object.values(rosterAnswers.value).flat()].find(m => String(m.id)===String(answerId));
@@ -1076,21 +1087,21 @@ function showInvitation(){
 const activeQuestion = Vue.computed(()=>questions().find(q=>String(q.id)===String(state.questionId)) || questions().at(-1));
 const workspace = Vue.createApp({
   components:{WorkspaceHome,SignIn,AnswerWall,LectureStage,LectureAudience,GroupPolls,RoomHistory,DiscussionPanel},
-  setup(){return {state, api, sendMessage, vote, modes:MODES, labels:STATES, recentRooms, phrases, thoughtLines, showInvitation, auth, confirmLogout, restoreRoom, isTeacher,
+  setup(){return {state, api, sendMessage, vote, modes:MODES, labels:STATES, recentRooms, showInvitation, auth, confirmLogout, restoreRoom, isTeacher,
     q:activeQuestion, questions, answers, questionCard, questionForm, questionNav, answerForm, teacherControls, scoresSection, scoresPage,
-    lectureQuestions, groupBody, roomEnded, scoreDialog}},
+    lectureQuestions, groupBody, roomEnded, scoreWallAnswer}},
   template:`
    <sign-in v-if="!state.token" @submit-auth="auth"/>
-   <workspace-home v-else-if="!state.room" :state="state" :modes="modes" :rooms="recentRooms" :phrases="phrases" :thoughts="thoughtLines" @restore="restoreRoom" @logout="confirmLogout"/>
-   <div v-else :key="state.room.id"><div class="page-heading"><div><h1 class="room-name">{{state.room.name}}</h1><p>{{modes[state.room.modeCode]?.label}} · {{labels[state.stateCode]}}</p></div><button v-if="state.room.code" @click="showInvitation">房号 {{state.room.code}} · 邀请</button><button v-if="isTeacher() && state.room.modeCode === 0 && state.view !== 'scores'" data-action="project-classroom">投屏</button></div>
+   <workspace-home v-else-if="!state.room" :state="state" :modes="modes" :rooms="recentRooms" @restore="restoreRoom"/>
+   <div v-else :key="state.room.id" class="room-workspace" :class="{'teacher-workspace':isTeacher()}"><div class="page-heading"><div><h1 class="room-name">{{state.room.name}}</h1><p>{{modes[state.room.modeCode]?.label}} · {{labels[state.stateCode]}}</p></div><button v-if="state.room.code" @click="showInvitation">房号 {{state.room.code}} · 邀请</button><button v-if="isTeacher() && state.room.modeCode === 0 && state.view !== 'scores'" data-action="project-classroom">投屏</button></div>
     <p v-if="roomEnded()" class="banner">课堂已结束，可以切换问题查看历史记录。</p>
     <div v-if="state.room.modeCode===0 && state.view==='scores'" v-html="scoresPage()"></div>
-    <div v-else-if="state.room.modeCode===0" class="work-grid"><div><div v-if="isTeacher()" v-html="questionForm()"></div>
+    <div v-else-if="state.room.modeCode===0" class="work-grid"><div class="classroom-main"><div v-if="isTeacher()" v-html="questionForm()"></div>
     <div v-html="questionNav(q)"></div>
     <section id="class-board" class="chalkboard class-board" aria-label="课堂板书">
     <div class="board-top"><div v-html="questionCard(q,state.settings)"></div><div v-if="isTeacher() && state.room.code" class="projection-code"><small>输入房号加入</small><strong>{{state.room.code}}</strong></div></div>
-    <answer-wall v-if="q" :items="answers(q.id).filter(a=>isTeacher() || state.settings.visible || state.ownAnswerIds.has(String(a.id)))" :scores="state.scores" :teacher="isTeacher()" :anonymous="state.settings.anonymous" :mine="state.ownAnswerIds" @score="scoreDialog"/></section><div :key="q?.id" v-html="answerForm(q,state.settings)"></div></div>
-    <div><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/><div v-if="isTeacher()" v-html="scoresSection()"></div></div></div>
+    <answer-wall v-if="q" :items="answers(q.id).filter(a=>isTeacher() || state.settings.visible || state.ownAnswerIds.has(String(a.id)))" :scores="state.scores" :teacher="isTeacher()" :anonymous="state.settings.anonymous" :mine="state.ownAnswerIds" @score="scoreWallAnswer"/></section><div :key="q?.id" v-html="answerForm(q,state.settings)"></div></div>
+    <div class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/><div v-if="isTeacher()" v-html="scoresSection()"></div></div></div>
     <div v-else-if="state.room.modeCode===1"><lecture-stage v-if="isTeacher()" :room="{...state.room,...state.settings}" :items="lectureQuestions" :votes="state.votes" :ended="roomEnded()"/><div class="work-grid"><div><lecture-audience :items="lectureQuestions" :votes="state.votes" :mine="state.ownQuestionIds" :voted="state.votedQuestionIds" :ended="roomEnded()" :send="sendMessage" :vote="vote"/></div>
     <div><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></div></div></div><div v-else><group-polls :state="state" :api="api"/><div v-if="!isTeacher() && state.room.username===state.username" v-html="teacherControls(state.settings)"></div><div v-html="groupBody(state.room,state.settings)"></div><discussion-panel/></div><room-history v-if="state.room.username===state.username" :state="state" :api="api"/></div>`,
   updated(){restoreDrafts()}
