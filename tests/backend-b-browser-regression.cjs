@@ -44,15 +44,15 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.goto(base + '/?room=' + room.code);
     await page.getByLabel('账号', { exact: true }).fill(names[role]);
     await page.getByLabel('密码', { exact: true }).fill(password);
-    await page.getByRole('radio', { name: role === 'teacher' ? '教师' : '学生', exact: true }).check();
+    await page.locator('[name=role]').selectOption(role);
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '加入', exact: true }).click();
+    await page.getByRole('button', { name: '加入房间', exact: true }).click();
     await page.locator('.room-name').waitFor();
     return page;
   }
   try {
     const teacher = await login('teacher', classroom, true);
-    await teacher.getByRole('button', { name: '成绩册', exact: true }).click();
+    await teacher.locator('[data-view=scores]').click();
     await check('课程标识使用服务端关联值，忽略旧浏览器缓存', async () => {
       assert.equal(await teacher.locator('#course-id').inputValue(), course);
       assert.ok(await teacher.locator('#course-id').evaluate(e => e.readOnly));

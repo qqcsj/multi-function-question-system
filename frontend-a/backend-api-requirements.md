@@ -59,3 +59,25 @@
   前端在讲座模式按 3 秒间隔拉取 `GET /api/questions/{id}/votes/count` 做降级。
 - 建议：点赞/取消点赞后向房间广播 `question_votes` 事件。
 
+## 9. 学生查询本人成绩（阻塞学生成绩页，issue #21 / #19）
+
+`SecurityConfig` 把 `/api/scores`、`/api/courses/*/scores/**` 全部限制为 TEACHER，
+学生没有任何查询自己成绩的接口，学生成绩页无法联调。
+
+- 建议：`GET /api/courses/{courseId}/scores/mine`（学生角色可用），只返回当前登录学生本人的数据：
+
+  ```json
+  {
+    "studentId": "student1",
+    "totalPoints": 7,
+    "records": [
+      { "courseId": "course-1", "roomId": "3", "questionId": "12", "answerId": "34", "points": 5 }
+    ]
+  }
+  ```
+
+- 前端已按此契约实现学生成绩页（总分 + 按题明细 + 待评分条数）；接口返回 403/404 时
+  页面降级为「后端暂未提供学生查分接口」的提示，不影响其他功能。
+- 另：总分榜只包含有得分记录的学生，「从未作答的零分学生」需要课程花名册接口才能列出，
+  当前前端用「本房间已作答但未加分的学生」近似展示 0 分。
+

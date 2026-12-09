@@ -6,7 +6,9 @@ import com.pkuse.backend.auth.UserAccount;
 import com.pkuse.backend.auth.UserAccountRepository;
 import com.pkuse.backend.room.Room;
 import com.pkuse.backend.room.RoomMemberRepository;
+import com.pkuse.backend.room.RoomMode;
 import com.pkuse.backend.room.RoomRepository;
+import com.pkuse.backend.room.RoomState;
 import com.pkuse.backend.ws.RoomConnectionRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -39,6 +41,25 @@ public class MessageService {
   }
 
   public Message send(Long roomId, String username, MessageSendRequest request) {
+    Room room = requireMember(roomId, username);
+    if (room.getStateCode() == 2
+        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "room ended");
+    }
+    MessageType type = resolveType(request.typeCode());
+    authorize(room, type, username);
+    String content = validateContent(request.content());
+    checkModeration(content);
+    if (type == MessageType.ANSWER && request.replyToId() != null) {
+      ensureNotAlreadyAnswered(username, type.getCode(), request.replyToId());
+    }
+    Message message =
+        messageRepository.save(new Message(roomId, username, type, content, request.replyToId()));
+    broadcastMessage(room, message);
+    return message;
+  }
+
+  private Room requireMember(Long roomId, String username) {
     Room room =
         roomRepository
             .findById(roomId)
@@ -46,32 +67,42 @@ public class MessageService {
     if (!roomMemberRepository.existsByRoomIdAndUsername(roomId, username)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a member of this room");
     }
-    if (room.getStateCode() == 2
-        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now()))) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "room ended");
-    }
-    if (request.typeCode() == null) {
+    return room;
+  }
+
+  private static MessageType resolveType(Integer typeCode) {
+    if (typeCode == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "type code is required");
     }
-    MessageType type =
-        MessageType.getByCode(request.typeCode())
-            .orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid type code"));
-    String content = validateContent(request.content());
+    return MessageType.getByCode(typeCode)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid type code"));
+  }
+
+  private void authorize(Room room, MessageType type, String username) {
+    if (type == MessageType.QUESTION
+        && room.getMode() == RoomMode.CLASSROOM
+        && !isPrivileged(username)) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "only teachers can post questions in a classroom");
+    }
+    if (type == MessageType.ANSWER && room.getState() != RoomState.IN_PROGRESS) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "answers are only allowed while the room is in progress");
+    }
+  }
+
+  private void checkModeration(String content) {
     AnswerModerationService.CheckResult moderation = answerModerationService.check(content);
     if (moderation.blocked()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "sensitive content");
     }
-    if (type == MessageType.ANSWER
-        && request.replyToId() != null
-        && messageRepository.existsByUsernameAndTypeCodeAndReplyToId(
-            username, type.getCode(), request.replyToId())) {
+  }
+
+  private void ensureNotAlreadyAnswered(String username, int typeCode, Long replyToId) {
+    if (messageRepository.existsByUsernameAndTypeCodeAndReplyToId(username, typeCode, replyToId)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "already answered this question");
     }
-    Message message =
-        messageRepository.save(new Message(roomId, username, type, content, request.replyToId()));
-    broadcastMessage(room, message);
-    return message;
   }
 
   public List<MessageView> questions(Long roomId, String username) {
@@ -83,13 +114,7 @@ public class MessageService {
   }
 
   public List<MessageView> answers(Long roomId, Long questionId, String username) {
-    Room room =
-        roomRepository
-            .findById(roomId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
-    if (!roomMemberRepository.existsByRoomIdAndUsername(roomId, username)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a member of this room");
-    }
+    Room room = requireMember(roomId, username);
     messageRepository
         .findById(questionId)
         .filter(
@@ -105,13 +130,7 @@ public class MessageService {
   }
 
   private List<MessageView> listByType(Long roomId, String username, MessageType type) {
-    Room room =
-        roomRepository
-            .findById(roomId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
-    if (!roomMemberRepository.existsByRoomIdAndUsername(roomId, username)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a member of this room");
-    }
+    Room room = requireMember(roomId, username);
     boolean privileged = isPrivileged(username);
     return messageRepository.findByRoomIdAndTypeCodeOrderByIdAsc(roomId, type.getCode()).stream()
         .map(m -> toView(room, m, username, privileged))

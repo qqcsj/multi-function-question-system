@@ -8,53 +8,25 @@ const ClassroomUI = {
   Toast: { props:['message'], template:'<div role="status" aria-live="polite">{{message}}</div>' },
 };
 const WorkspaceHome = {
-  props: ['state', 'modes', 'rooms'],
-  emits: ['restore'],
-  data: () => ({ inviteCode: new URLSearchParams(location.search).get('room') || '' }),
-  template: `<section class="workspace-home">
-    <h1>{{state.role==='STUDENT' ? '加入课堂' : '开始一堂课'}}</h1>
-    <div class="home-columns" :class="{'student-home':state.role==='STUDENT'}">
-      <section class="panel" v-if="state.role!=='STUDENT'"><div class="panel-body">
-        <form data-form="create" class="create-form">
-          <ui-input label="课堂名称" name="name" placeholder="例如：软件工程 第 8 周 需求分析" maxlength="64" required/>
-          <fieldset><legend>模式</legend><div class="mode-options">
-            <label v-for="(mode,code) in modes" :key="code">
-              <input type="radio" name="modeCode" :value="code" :checked="Number(code)===0">
-              <strong>{{mode.label}}</strong><small>{{mode.hint}}</small>
-            </label>
-          </div></fieldset>
-          <fieldset><legend>选项</legend><div class="checks">
-            <label><input type="checkbox" name="visible" checked>公开回答</label>
-            <label><input type="checkbox" name="discussion" checked>开放讨论</label>
-            <label><input type="checkbox" name="anonymous">匿名展示</label>
-          </div></fieldset>
-          <ui-input label="课程班 ID（选填）" name="courseId" placeholder="同一课程的不同课堂可共用" pattern="[A-Za-z0-9_\\-]{1,64}"/>
-          <button class="primary">创建并进入课堂</button>
-        </form>
-      </div></section>
-      <div class="home-side">
-        <section class="panel" id="join-room"><div class="panel-body">
-          <form data-form="join" class="create-form">
-            <ui-input label="加入课堂" name="code" :value="/^[0-9]{6}$/.test(inviteCode) ? inviteCode : ''" inputmode="numeric" pattern="[0-9]{6}" placeholder="输入六位房号" maxlength="6" required/>
-            <button class="primary">加入</button>
-          </form>
-        </div></section>
-        <ui-card v-if="rooms.length" title="最近的课堂">
-          <div class="history-row" v-for="room in rooms" :key="room.id">
-            <div><strong>{{room.name}}</strong><small>{{modes[room.modeCode]?.label}}</small></div>
-            <ui-button @click="$emit('restore',room)">打开课堂</ui-button>
-          </div>
-        </ui-card>
-      </div>
-    </div>
-  </section>`
+  props:['state','modes','rooms','phrases','thoughts'], emits:['restore','logout'],
+  mounted(){window.mountVoiceScenes?.();const code=new URLSearchParams(location.search).get('room');if (/^\d{6}$/.test(code||'')) this.$el.parentElement.querySelector('[name=code]').value=code},
+  template:`
+    <div class="page-heading"><div><h1>让每一个想法被看见</h1><p>创建或加入一个房间，开始这堂课。</p></div></div>
+    <section class="hero"><div class="hero-copy"><span class="eyebrow">问间 / 工作空间</span>
+      <h2>一起，让课堂<span class="rotating-words" :aria-label="phrases.join('，')"><span v-for="(phrase,i) in phrases" class="word-line" aria-hidden="true" :style="{'--phrase':i*5+'s'}"><span v-for="(letter,j) in phrase" class="letter" :style="{'--letter':j}">{{letter}}</span></span></span></h2>
+      <p>一间课堂，一个问题。让每一份回答被看见。</p><div class="actions"><a class="room-link" v-if="state.role!=='STUDENT'" href="#create-room">创建房间</a><a class="room-link" href="#join-room">输入房号加入</a><ui-button @click="$emit('logout')">退出登录</ui-button></div></div>
+      <div class="hero-visual voice-scene" aria-hidden="true"><canvas class="spatial-wave"></canvas><div class="thought-stream"><div v-for="(line,i) in thoughts" :class="['thought-bubble','thought-'+i%6]" :style="{'--delay':(i*3-18)+'s'}"><span class="thought-dot"></span>{{line}}</div></div></div></section>
+    <div class="mode-grid"><article v-for="mode in modes" class="mode-card"><h3>{{mode.label}}</h3><p>{{mode.hint}}</p></article></div>
+    <ui-card v-if="rooms.length" title="最近课堂"><div class="history-row" v-for="room in rooms" :key="room.id"><strong>{{room.name}}</strong><ui-button @click="$emit('restore',room)">查看或继续课堂</ui-button></div><small>显示此浏览器中本账号进入过的房间。</small></ui-card>
+    <div class="room-forms"><ui-card v-if="state.role!=='STUDENT'" id="create-room" title="创建房间"><form data-form="create" class="create-form">
+      <ui-input label="房间名称" name="name" placeholder="例如：软件工程 · 需求分析" maxlength="64" required/>
+      <ui-input label="课程班 ID（选填）" name="courseId" placeholder="同一课程的不同课堂可共用" pattern="[A-Za-z0-9_-]{1,64}"/><fieldset><legend>房间模式</legend><div class="seg"><label v-for="(mode,code) in modes"><input type="radio" name="modeCode" :value="code" :checked="Number(code)===0">{{mode.label}}</label></div></fieldset>
+      <div class="checks"><label><input type="checkbox" name="discussion" checked>开放讨论</label><label><input type="checkbox" name="visible" checked>公开回答</label><label><input type="checkbox" name="anonymous">匿名展示</label></div><button class="primary">创建房间</button></form></ui-card>
+      <ui-card id="join-room" title="加入房间"><form data-form="join" class="create-form"><ui-input label="六位房号" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required/><button class="primary">加入房间</button></form></ui-card></div>`
 };
 const AnswerWall = {
-  props:['items','scores','teacher','mine','anonymous'], emits:['score'],
-  data:()=>({mode:localStorage.getItem('wenjian.wall')==='弹幕'?'弹幕':'板书',paused:false,hovered:false,speed:3,opacity:85,fontSize:22,color:'#f3efe2',placement:'scroll',page:0,ticks:0,clock:null,search:'',colors:['#f3efe2','#019899','#e74335','#ef8b24','#b28900','#53a637','#4865b7','#a73c88','#222222','#ffffff']}),
-  methods: {
-    author(answer) { return this.anonymous ? '匿名' : answer.displayName || '同学'; }
-  },
+  props:['items','scores','teacher','mine'], emits:['score'],
+  data:()=>({mode:localStorage.getItem('wenjian.wall')||'气泡',paused:false,hovered:false,speed:3,opacity:85,fontSize:22,color:'#305c53',placement:'scroll',page:0,ticks:0,clock:null,search:'',colors:['#305c53','#019899','#e74335','#ef8b24','#b28900','#53a637','#4865b7','#a73c88','#222222','#ffffff']}),
   computed:{
     visible(){return this.items.filter(a=>a.content.includes(this.search.trim()))},
     displayed(){return this.placement==='scroll'?this.visible:this.visible.slice((this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3,(this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3+3)}
@@ -65,13 +37,9 @@ const AnswerWall = {
   },1000)},
   beforeUnmount(){clearInterval(this.clock)},
   watch:{mode(v){localStorage.setItem('wenjian.wall',v)}},
-  template:`<section class="wall" :class="{'teacher-wall':teacher, 'danmaku-wall':teacher && mode==='弹幕'}">
-    <div class="section-heading">
-      <h2 v-if="!teacher">同学的回答 <small>{{items.length}} 条</small></h2>
-      <input type="search" v-model="search" placeholder="搜索回答" aria-label="搜索回答">
-      <ui-tabs v-if="teacher" :items="['板书','弹幕']" v-model="mode"/>
-    </div>
-    <template v-if="teacher && mode==='弹幕'"><div class="wall-tools">
+  template:`<section class="wall"><div class="section-heading"><h2>回答 · {{items.length}}</h2><input type="search" v-model="search" placeholder="搜索回答" aria-label="搜索回答"></div>
+    <ui-tabs :items="['气泡','弹幕']" v-model="mode"/>
+    <template v-if="mode==='弹幕'"><div class="wall-tools">
       <ui-button @click="paused=!paused">{{paused?'继续播放':'暂停弹幕'}}</ui-button>
       <label>速度<input type="range" min="1" max="5" aria-label="速度" v-model.number="speed"></label>
       <label>透明度<input type="range" min="0" max="100" aria-label="透明度" v-model.number="opacity"><output>{{opacity}}%</output></label>
@@ -79,70 +47,28 @@ const AnswerWall = {
       <div class="danmaku-modes" role="group" aria-label="弹幕模式"><button v-for="item in [{id:'scroll',label:'滚动'},{id:'top',label:'顶部'},{id:'bottom',label:'底部'}]" type="button" :aria-pressed="placement===item.id" @click="placement=item.id;page=0;ticks=0">{{item.label}}</button></div>
       <div class="danmaku-colors" role="group" aria-label="弹幕文字颜色"><label>颜色<input type="color" v-model="color" aria-label="自定义弹幕颜色"></label><button v-for="swatch in colors" type="button" class="color-swatch" :style="{backgroundColor:swatch}" :aria-label="'颜色 '+swatch" :aria-pressed="color===swatch" @click="color=swatch"></button></div>
     </div>
-    <div class="wall-stream" :class="[placement,{paused}]" @mouseenter="hovered=true" @mouseleave="hovered=false" :style="{'--duration':(18-speed*2)+'s','--text-opacity':opacity/100,'--text-size':fontSize+'px','--text-color':color}"><span v-for="(a,i) in displayed" :key="placement+'-'+a.id" :style="placement==='scroll'?{top:((i%4)*23+2)+'%',animationDelay:-(i*2.2)+'s'}:{}">{{author(a)}} · {{a.content}}</span></div></template>
-    <div class="answers-grid">
-      <article class="answer" v-for="a in visible" :key="a.id"
-        :class="{'latest-answer':teacher && a.id===items.at(-1)?.id}">
-        <p>{{a.content}}</p>
-        <div class="answer-byline"><strong>{{author(a)}}{{mine.has(String(a.id))?' · 我':''}}</strong>
-          <span v-if="scores[a.id]" class="chalk-score">+{{scores[a.id]}}</span>
-          <div v-else-if="teacher" class="answer-points" role="group" :aria-label="'为 '+author(a)+' 的回答加分'">
-            <ui-button v-for="points in [1,2,3,5]" :key="points" @click="$emit('score',a,points)">+{{points}}</ui-button>
-            <ui-button @click="$emit('score',a)">其他</ui-button>
-          </div>
-        </div>
-      </article>
-    </div>
-    <p v-if="!visible.length" class="helper wall-empty">{{items.length?'没有匹配的回答':'暂无回答'}}</p>
-  </section>`
+    <div class="wall-stream" :class="[placement,{paused}]" @mouseenter="hovered=true" @mouseleave="hovered=false" :style="{'--duration':(18-speed*2)+'s','--text-opacity':opacity/100,'--text-size':fontSize+'px','--text-color':color}"><span v-for="(a,i) in displayed" :key="placement+'-'+a.id" :style="placement==='scroll'?{top:((i%4)*23+2)+'%',animationDelay:-(i*2.2)+'s'}:{}">{{a.displayName||'同学'}} · {{a.content}}</span></div></template>
+    <div class="answers-grid"><article class="answer" v-for="a in visible" :key="a.id"><strong>{{a.displayName||'同学'}}{{mine.has(String(a.id))?' · 我':''}}</strong><p>{{a.content}}</p><span v-if="scores[a.id]">已加 {{scores[a.id]}} 分</span><ui-button v-else-if="teacher" @click="$emit('score',a.id,a.username)">评分</ui-button></article></div><p v-if="!visible.length" class="helper">暂无可显示的回答</p></section>`
 };
 const SignIn = {
   emits:['submit-auth'],
   data:()=>({mode:'login'}),
-  template: `<div class="signin-layout">
-    <aside class="signin-board chalkboard" aria-label="课堂回答示例">
-      <a class="brand" href="/"><span class="brand-symbol">问</span>问间</a>
-      <div class="signin-example">
-        <small>示例题</small>
-        <h2>用例图和用例文档，<br>是什么关系？</h2>
-        <article><p>用例图说明「有哪些用例」，文档回答「每个用例怎么走」。</p><small>周雨晨</small></article>
-        <article><p>用例图便于评审，一页就能看出有没有遗漏角色。</p><small>陈子昂 <span class="chalk-score">+5</span></small></article>
-        <article><p>先画图，是为了和客户对齐范围。</p><small>王小雨</small></article>
-      </div>
-      <div class="board-footer">3 条回答</div>
-    </aside>
-    <section class="signin-form">
-      <div>
-        <a class="brand mobile-brand" href="/"><span class="brand-symbol">问</span>问间</a>
-        <h1>{{mode==='login'?'登录':'注册'}}</h1>
-        <form id="auth-form" @submit.prevent="$emit('submit-auth',mode,new FormData($event.target))">
-          <ui-input label="账号" name="username" required autocomplete="username"
-            :pattern="mode==='register'?'[A-Za-z0-9_]{3,32}':undefined"
-            :aria-describedby="mode==='register'?'username-format':undefined"/>
-          <small v-if="mode==='register'" id="username-format">账号可用 3–32 个英文字母、数字或下划线。</small>
-          <template v-if="mode==='register'">
-            <ui-input label="姓名（选填）" name="displayName" maxlength="64" autocomplete="name"/>
-            <ui-input label="学号（选填）" name="studentId" maxlength="64"/>
-          </template>
-          <ui-input label="密码" name="password" type="password" required minlength="6" :autocomplete="mode==='login'?'current-password':'new-password'"/>
-          <fieldset><legend>身份</legend><div class="role-options">
-            <label v-for="(label,role) in {student:'学生',teacher:'教师',admin:'管理员'}" :key="role">
-              <input type="radio" name="role" :value="role" :checked="role==='student'">{{label}}
-            </label>
-          </div></fieldset>
-          <small v-if="mode==='login'">请选择注册时使用的身份。</small>
-          <p id="auth-error" role="alert"></p>
-          <button class="primary">{{mode==='login'?'登录':'注册'}}</button>
-        </form>
-        <p class="signin-switch">{{mode==='login'?'还没有账号？':'已有账号？'}}
-          <ui-button @click="mode=mode==='login'?'register':'login'; $el.querySelector('#auth-error').textContent=''">{{mode==='login'?'注册':'登录'}}</ui-button>
-        </p>
-      </div>
-    </section>
-  </div>`,
+  template:`<section class="panel auth-wrap auth-card"><span class="eyebrow">WENJIAN / {{mode==='login'?'SIGN IN':'SIGN UP'}}</span><h1>问间 · 课堂互动</h1><form id="auth-form" @submit.prevent="$emit('submit-auth',mode,new FormData($event.target))">
+    <ui-input label="账号" name="username" required autocomplete="username"
+      :pattern="mode==='register'?'[A-Za-z0-9_]{3,32}':undefined"
+      :aria-describedby="mode==='register'?'username-format':undefined"
+      :placeholder="mode==='register'?'例如 zhangsan01':''"/>
+    <small v-if="mode==='register'" id="username-format">账号可用 3–32 个英文字母、数字或下划线。</small>
+    <template v-if="mode==='register'">
+      <ui-input label="姓名（可填中文，用于课堂展示）" name="displayName" maxlength="64" autocomplete="name"/>
+      <ui-input label="学号（选填）" name="studentId" maxlength="64"/>
+    </template>
+    <ui-input label="密码" name="password" type="password" required minlength="6" :autocomplete="mode==='login'?'current-password':'new-password'"/>
+    <label class="field">身份<select name="role"><option value="student">学生</option><option value="teacher">教师</option><option value="admin">管理员</option></select></label>
+    <small>登录时请选择注册时的身份。</small><p id="auth-error" role="alert"></p><button class="primary">{{mode==='login'?'登录':'注册'}}</button></form>
+    <ui-button @click="mode=mode==='login'?'register':'login'">{{mode==='login'?'没有账号？去注册 →':'已有账号？去登录 →'}}</ui-button></section>`,
   setup:()=>({FormData})
 };
-
 /* The Java /ws endpoint sends JSON text frames; listeners receive decoded events. */
 function useRoomSocket({url, session, connected, probe}) {
   const listeners = new Set();

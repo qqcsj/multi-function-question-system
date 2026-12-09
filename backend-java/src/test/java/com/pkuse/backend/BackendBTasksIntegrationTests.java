@@ -569,6 +569,44 @@ class BackendBTasksIntegrationTests {
   }
 
   @Test
+  void mergedMessageRulesKeepTeacherAuthorizationActiveAnswersAndExpiry() throws Exception {
+    Room room = room(RoomMode.CLASSROOM);
+    Message q = question(room);
+    String url = "/api/rooms/" + room.getId() + "/messages";
+    mvc.perform(
+            post(url)
+                .with(user(student).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"typeCode\":2,\"content\":\"学生不能冒充教师发题\"}"))
+        .andExpect(status().isForbidden());
+    room.changeState(RoomState.NOT_STARTED);
+    rooms.saveAndFlush(room);
+    String answer = "{\"typeCode\":1,\"content\":\"我的回答\",\"replyToId\":" + q.getId() + "}";
+    mvc.perform(
+            post(url)
+                .with(user(student).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(answer))
+        .andExpect(status().isConflict());
+    room.changeState(RoomState.IN_PROGRESS);
+    rooms.saveAndFlush(room);
+    mvc.perform(
+            post(url)
+                .with(user(student).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(answer))
+        .andExpect(status().isCreated());
+    room.setEndAt(Instant.now().minusSeconds(1));
+    rooms.saveAndFlush(room);
+    mvc.perform(
+            post(url)
+                .with(user(teacher).roles("TEACHER"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"typeCode\":0,\"content\":\"过期后不再发布\"}"))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
   void studentCanRecoverOwnAnswerWithoutExposingAnonymousIdentity() throws Exception {
     Room room = room(RoomMode.CLASSROOM);
     room.updateSettings(true, true, true);

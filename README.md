@@ -1,6 +1,6 @@
 # 多功能问答互动系统
 
-面向课堂问答、讲座提问和小组讨论的互动系统。`backend-b` 分支基于 `feat/blackboard-ui`，将投票、评分、数据导出和 AI 任务接入现有板书界面，可直接从页面完成操作。
+面向课堂问答、讲座提问和小组讨论的互动系统。`backend-b` 分支将投票、评分、数据导出和 AI 任务接入现有前端，并整合 `main` 的业务修复与成绩页面，可直接从页面完成操作。
 
 浏览器通过 Java 服务访问页面和业务接口；Java 负责身份校验、数据保存与任务调度，并调用 Python 提供的 AI 能力。
 
@@ -17,7 +17,7 @@
 ## 项目结构
 
 ```text
-frontend-a/      已接入真实接口的板书前端
+frontend-a/      已接入真实接口的互动前端
 backend-java/    Spring Boot、JWT、H2、WebSocket、Excel 导出
 python/          FastAPI AI 服务
 ```
@@ -53,7 +53,7 @@ Python 的模型配置参见 [Python 说明](python/README.md) 和 `python/.env.
 ## 从页面体验
 
 1. 教师创建课堂并发布题目，学生通过六位房号加入并作答。
-2. 教师打开“成绩册”，可逐条或批量加分，也可修改、删除评分记录。
+2. 教师打开“课堂成绩”，可逐条或批量加分，也可修改、删除评分记录。
 3. 选择“导出本节课 Excel”查看逐题得分，或选择“导出整学期 Excel”查看同一课程班下各次课堂的累计情况；两个文件都附有评分明细。
 4. 在小组房间中创建投票，成员可多选、修改或取消选择，页面同步显示排行。
 5. 房主可在“到期与历史导出”中设置自动结束时间，并按时间范围下载历史消息。
@@ -67,8 +67,10 @@ cd backend-java
 ./gradlew spotlessCheck test bootJar
 ```
 
-本次完成 39 项 Java 自动化测试，包含真实 HTTP 下载、权限、并发、导出内容、归档及 AI 容错。浏览器回归验证了师生作答、评分、两种 Excel 导出、历史下载、投票、手机布局、房间到期与真实 Python 服务中断后的重试恢复。可重复执行的边界脚本为 `tests/backend-b-browser-regression.cjs`，需安装 Playwright 和 Chrome，可通过 `PLAYWRIGHT_MODULE`、`CHROME_PATH`、`CLASSROOM_URL` 指定本机环境。
+本次完成 40 项 Java 自动化测试，包含真实 HTTP 下载、权限、并发、导出内容、归档及 AI 容错。浏览器回归验证了师生作答、评分、两种 Excel 导出、历史下载、投票、手机布局、房间到期与真实 Python 服务中断后的重试恢复。可重复执行的边界脚本为 `tests/backend-b-browser-regression.cjs`，需安装 Playwright 和 Chrome，可通过 `PLAYWRIGHT_MODULE`、`CHROME_PATH`、`CLASSROOM_URL` 指定本机环境。
 
 接口、任务分工映射及参数见 [后端 B 交付说明](backend-java/README.md)。整学期按同一课程班 ID 汇总，不同学期应使用不同 ID；每个课堂房间计为一次课。
 
-当前基线为 `feat/blackboard-ui@d31a3e2`，尚未合入 `backend/priority_fix` 和 `ai_service_v3`；后续整合时需比较消息处理及 AI 接口。历史测试说明 [TESTING.md](TESTING.md) 中引用的旧 Windows 脚本属于早期流程，本分支请使用上述启动与验证命令。
+本地整合已纳入 `main@0a00ef1`，包含主分支已经合入的消息处理修复和成绩总览页面。前端沿用 `main` 的导航、布局及组件，补回 backend-b 的业务入口；新的 UI 设计和后续布局调整由前端分支继续维护。`ai_service_v3` 尚未合入，后续整合仍需核对 AI 接口。
+
+历史测试说明 [TESTING.md](TESTING.md) 中引用的旧 Windows 脚本属于早期流程，本分支请使用上述启动与验证命令。整合回归脚本为 `tests/backend-b-integration-flow.cjs`，与边界回归脚本共用 Playwright、Chrome 和地址环境变量。

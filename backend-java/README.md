@@ -1,6 +1,6 @@
 # backend-b：业务接口与前端接入
 
-Java 服务使用 Spring Boot、JWT、H2 和 WebSocket，向 `frontend-a/` 板书前端提供业务接口，并通过 HTTP 调用 `python/` AI 服务。构建时自动将前端资源收集到静态目录，页面和接口由同一个 Java 服务提供。
+Java 服务使用 Spring Boot、JWT、H2 和 WebSocket，向 `frontend-a/` 互动前端提供业务接口，并通过 HTTP 调用 `python/` AI 服务。构建时自动将前端资源收集到静态目录，页面和接口由同一个 Java 服务提供。
 
 ## 启动
 
@@ -63,7 +63,7 @@ Python 服务的安装与启动见仓库根目录 [README](../README.md)。默�
 
 ### 本地验证
 
-在 JDK 25 下执行 `./gradlew test`。当前共 39 项测试通过。新增 `BackendBTasksIntegrationTests` 覆盖多选限制、取消和截止、并发重复选票、批量去重、改分删除、课程越权、真实 Excel 解析、历史 CSV 转义、归档后查询、房间过期、AI 成功/失败、超时、重启恢复、结果定向推送与重试上限、讲座排行。
+在 JDK 25 下执行 `./gradlew test`。当前共 40 项测试通过。新增 `BackendBTasksIntegrationTests` 覆盖多选限制、取消和截止、并发重复选票、批量去重、改分删除、课程越权、真实 Excel 解析、历史 CSV 转义、归档后查询、房间过期、AI 成功/失败、超时、重启恢复、结果定向推送与重试上限、讲座排行。
 
 手动试用时，教师先创建课堂并发题，学生作答后打开成绩册，可批量加分、改分、删除记录和下载 Excel；小组房主创建并开始讨论，再创建多选投票，由另一账号选择和取消。房间底部可设置到期时间及导出历史。AI 助教使用新的持久化任务，刷新后再次打开相同功能可查询未完成任务。未启动 Python 时会记录失败并显示重试入口。
 
@@ -80,3 +80,11 @@ Python 服务的安装与启动见仓库根目录 [README](../README.md)。默�
 前端以服务端房间的课程班 ID 为准，不再允许仅修改浏览器缓存的“保存课程班 ID”；关联课程班需在创建课堂时设置。到期表单回填已有时间。投票轮询同步另一窗口保存的选择，同时保留本窗口尚未提交的草稿。
 
 浏览器边界回归脚本：`tests/backend-b-browser-regression.cjs`，可用 `CLASSROOM_URL` 指定本地地址、`PLAYWRIGHT_MODULE` 指定 Playwright 模块、`CHROME_PATH` 指定 Chrome 可执行文件。脚本新建独立测试账号及房间，覆盖课程缓存、手机布局、到期表单、真实历史 CSV 下载、跨窗口投票同步与自动到期禁用。另已用真实 Python 服务验证中断后失败记录、刷新恢复同一任务、恢复服务后重试成功及失败历史保留。
+
+### main 冲突整合（2026-12-09）
+
+整合 `main@0a00ef1` 的消息处理重构与成绩总览。消息服务保留课堂中仅教师可发题、开始后才允许作答的检查，同时保留 backend-b 的房间到期保护及 `isMine` 回答恢复标记。
+
+前端沿用 main 的页面导航和组件，在原成绩页面中接入批量加分、修改及删除评分、两种 Excel 导出，并保留小组投票、历史导出和持久化 AI 任务。新增样式仅作用于业务控件，不覆盖站点的布局样式。原 main 学生自查页面暂未提供的接口仍按原页面提示处理，不在此次冲突解决中扩展。
+
+`mergedMessageRulesKeepTeacherAuthorizationActiveAnswersAndExpiry` 验证双方消息规则同时成立；`tests/backend-b-integration-flow.cjs` 验证主分支导航下的多题批量评分、改分删除、单课及学期 Excel、实际 AI 关键词、回答恢复和多选投票全流程。
