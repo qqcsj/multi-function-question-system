@@ -181,6 +181,9 @@ public class MessageService {
               + json(displayName)
               + ",\"isMine\":"
               + message.getUsername().equals(recipient)
+              + (reveal && message.getTypeCode() == MessageType.ANSWER.getCode()
+                  ? ",\"username\":" + json(message.getUsername())
+                  : "")
               + "}}";
         });
   }
