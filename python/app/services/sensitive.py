@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Iterable
+import unicodedata
 
 
 def load_lines(path: Path) -> set[str]:
@@ -22,13 +23,24 @@ class SensitiveWordFilter:
 
     END = "__end__"
 
+    @staticmethod
+    def normalize(text: str) -> tuple[str, list[int]]:
+        normalized, positions = [], []
+        for index, original in enumerate(text):
+            for character in unicodedata.normalize("NFKC", original).casefold():
+                if character.isspace() or unicodedata.category(character) == "Cf" or character in "-_*.·,，。":
+                    continue
+                normalized.append(character)
+                positions.append(index)
+        return "".join(normalized), positions
+
     def __init__(self, words: Iterable[str] = ()) -> None:
         self.root: dict[str, Any] = {}
         for word in words:
             self.add(word)
 
     def add(self, word: str) -> None:
-        normalized = word.strip().casefold()
+        normalized, _ = self.normalize(word.strip())
         if not normalized:
             return
 
@@ -41,17 +53,18 @@ class SensitiveWordFilter:
         if not text or not self.root:
             return [], text
 
+        normalized, positions = self.normalize(text)
         matched: list[str] = []
-        output: list[str] = []
+        spans: list[tuple[int, int]] = []
         index = 0
 
-        while index < len(text):
+        while index < len(normalized):
             node = self.root
             cursor = index
             longest_end: int | None = None
 
-            while cursor < len(text):
-                character = text[cursor].casefold()
+            while cursor < len(normalized):
+                character = normalized[cursor]
                 if character not in node:
                     break
                 node = node[character]
@@ -60,15 +73,18 @@ class SensitiveWordFilter:
                     longest_end = cursor
 
             if longest_end is None:
-                output.append(text[index])
                 index += 1
                 continue
 
-            original = text[index:longest_end]
+            start, end = positions[index], positions[longest_end - 1] + 1
+            original = text[start:end]
             if original not in matched:
                 matched.append(original)
-            output.append("*" * len(original))
+            spans.append((start, end))
             index = longest_end
 
+        output = list(text)
+        for start, end in spans:
+            output[start:end] = "*" * (end - start)
         return matched, "".join(output)
 

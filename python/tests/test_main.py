@@ -14,7 +14,7 @@ def test_health() -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-    assert data["version"] == "1.0.0"
+    assert data["version"] == "2.0.0"
     assert isinstance(data["llm_configured"], bool)
 
 
@@ -40,11 +40,15 @@ def test_sensitive_endpoint(monkeypatch) -> None:
         "is_sensitive": True,
         "matched": ["敏感词"],
         "replaced": "这句话含有***",
+        "action": "mask",
+        "categories": [],
+        "reason": None,
+        "degraded": False,
     }
 
 
 def test_summarize_computes_counts_from_indexes(monkeypatch) -> None:
-    async def fake_chat(self, **kwargs) -> str:
+    async def fake_chat(self, *args, **kwargs) -> str:
         return """
         {
           "viewpoints": [
@@ -69,8 +73,10 @@ def test_summarize_computes_counts_from_indexes(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "viewpoints": [
-            {"content": "LSTM使用门控机制", "count": 2},
-            {"content": "Transformer支持并行", "count": 1},
+            {"content": "LSTM使用门控机制", "count": 2, "answer_indexes": [1, 2],
+             "representative_answer": "LSTM有门控结构", "kind": "viewpoint"},
+            {"content": "Transformer支持并行", "count": 1, "answer_indexes": [3],
+             "representative_answer": "Transformer可以并行计算", "kind": "viewpoint"},
         ],
         "degraded": False,
         "degraded_reason": None,
@@ -78,7 +84,7 @@ def test_summarize_computes_counts_from_indexes(monkeypatch) -> None:
 
 
 def test_invalid_llm_indexes_trigger_fallback(monkeypatch) -> None:
-    async def fake_chat(self, **kwargs) -> str:
+    async def fake_chat(self, *args, **kwargs) -> str:
         return '{"viewpoints":[{"content":"错误结果","answer_indexes":[99]}]}'
 
     monkeypatch.setattr(type(main.llm_client), "chat", fake_chat)
@@ -92,7 +98,7 @@ def test_invalid_llm_indexes_trigger_fallback(monkeypatch) -> None:
 
 
 def test_merge_questions(monkeypatch) -> None:
-    async def fake_chat(self, **kwargs) -> str:
+    async def fake_chat(self, *args, **kwargs) -> str:
         return """
         {
           "groups": [

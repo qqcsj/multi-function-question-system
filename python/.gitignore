@@ -7,4 +7,8 @@ __pycache__/
 .coverage
 htmlcov/
 *.log
-
+data/*.sqlite3
+data/*.sqlite3-*
+data/*.sqlite3.lock
+data/*.db
+data/*.db-*

@@ -1,0 +1,13 @@
+# 默认自动检测文本文件，统一在仓库中存 LF
+* text=auto
+
+# 明确指定常见源码/文档为 LF
+*.py   text eol=lf
+*.md   text eol=lf
+*.json text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+# Windows 批处理保留 CRLF
+*.bat  text eol=crlf
+*.cmd  text eol=crlf

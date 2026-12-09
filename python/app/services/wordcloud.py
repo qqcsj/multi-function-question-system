@@ -22,7 +22,7 @@ class WordCloudExtractor:
         stopwords: set[str] | None = None,
         user_dict_file: Path | None = None,
     ) -> None:
-        self.stopwords = DEFAULT_STOPWORDS | (stopwords or set())
+        self.stopwords = {word.casefold() for word in DEFAULT_STOPWORDS | (stopwords or set())}
         if user_dict_file and user_dict_file.exists():
             jieba.load_userdict(str(user_dict_file))
 
@@ -36,6 +36,7 @@ class WordCloudExtractor:
             if token.casefold() not in self.stopwords
             and (len(token) > 1 or token.isascii())
             and not token.isspace()
+            and any(character.isalnum() for character in token)
         ]
         if not valid_tokens:
             return []
