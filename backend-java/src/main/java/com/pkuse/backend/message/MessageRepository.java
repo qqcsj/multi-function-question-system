@@ -4,6 +4,8 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
+  List<Message> findByRoomIdOrderByIdAsc(Long roomId);
+
   org.springframework.data.domain.Page<Message>
       findByRoomIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByIdAsc(
           Long roomId,

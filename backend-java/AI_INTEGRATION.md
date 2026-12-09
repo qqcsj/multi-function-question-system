@@ -1,32 +1,89 @@
-# 后端 B 与 Python AI 服务接口
+# AI v3 接入说明
 
-本地分支将 `ai_service_v2` 的四项 JSON 能力接到 Java 后端。前端只调用 Java 的 `/api/ai/v1/...`，Java 调用 Python 的 `/api/v1/...`。原有通用接口继续透传 JSON；新增课堂上下文接口由 Java 从数据库读取回答房间的当前题目与回答，或提问房间的学生提问，再调用 Python。
+本分支基于 `main@2270d36` 整合 `ai_service_v3@2a69559`。保留已有敏感词、关键词、观点归纳、问题合并及 Java 持久化任务，并接入房间资料、检索、资料答疑、SSE 流式输出和活动总结。页面继续使用 main 的布局；新增入口位于原有 AI 助教中的“AI 工具”。
 
-## 启动与配置
+## 调用链与授权
 
-分别启动 Python AI 服务和 Java 后端。Java 默认访问 `http://localhost:8000`；若 Python 服务位于其他地址，启动 Java 前设置环境变量 `AI_SERVICE_BASE_URL`，例如 `http://ai-service:8000`。Java 端只配置服务地址；`LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 由 Python 服务自己读取，不放进 Java 或前端。
+```text
+浏览器（Bearer JWT）→ Java（房间成员/房主校验）→ Python AI v3
+```
 
-Java 使用 3 秒连接超时和 35 秒单请求超时，不自动重试。连接 Python 失败返回 503 `{"error":"ai_service_unavailable"}`，超时返回 504 `{"error":"ai_service_timeout"}`；Python 自身返回 5xx 时，Java 返回 502 `{"error":"ai_service_error"}`，避免把内部错误内容暴露给前端。Python 返回的 422 等客户端错误及响应 JSON 保持原样；Python 返回 `degraded: true` 属于有效结果，Java 不把它改成错误。
+Java 通过 `X-Service-Key` 发送服务密钥。浏览器不能指定该密钥或 Python 地址。新接口的 `X-Scope-ID` 由 Java 从数据库房间 ID 生成 `room:<id>`，忽略浏览器传来的范围头。资料按房间隔离，不会因为课程班 ID 相同而自动共享。
 
-当前 `backend-b` 分支仍使用临时表单登录、会话 Cookie 和 CSRF token。以下接口均要求登录；观点归纳和问题合并仅教师可调。将来合并后端 A 的 JWT 时，前端须改用 Bearer token，Java 到 Python 的请求格式不变。
+| 操作 | 权限 |
+| --- | --- |
+| 查看资料列表与元信息、检索、答疑、流式答疑 | 已加入房间的成员 |
+| 新增、替换或删除资料、文件导入、资料审计 | 房主 |
+| 活动总结及后台任务查询 | 房主 |
+| 旧版观点归纳和问题合并通用接口 | 教师 |
+| 基于课堂数据的 Java AI 任务 | 房主及原任务创建者 |
 
-## 路径与 JSON
+旧通用 JSON 接口保持兼容，按登录用户隔离模型缓存；课堂任务使用房间范围。服务密钥、模型密钥均不下发前端。Python 的资料和任务数据库与 Java 业务数据库独立。
 
-| Java 路径 | Python 路径 | 请求 JSON | 响应主要字段 |
-| --- | --- | --- | --- |
-| `GET /api/ai/v1/health` | `GET /api/v1/health` | 无 | `status`, `service`, `version`, `llm_configured` |
-| `POST /api/ai/v1/sensitive/check` | `POST /api/v1/sensitive/check` | `{"text":"待检查内容"}` | `is_sensitive`, `matched`, `replaced` |
-| `POST /api/ai/v1/viewpoints/summarize` | `POST /api/v1/viewpoints/summarize` | `{"question":"你的观点？","answers":["回答一","回答二"]}` | `viewpoints:[{content,count}]`, `degraded`, `degraded_reason` |
-| `POST /api/ai/v1/questions/merge` | `POST /api/v1/questions/merge` | `{"questions":["问题一","问题二"]}` | `groups:[{merged,original_count,originals}]`, `degraded`, `degraded_reason` |
-| `POST /api/ai/v1/wordcloud/extract` | `POST /api/v1/wordcloud/extract` | `{"texts":["文本一","文本二"],"top_n":30}` | `words:[{word,weight,count}]` |
-| `POST /api/ai/v1/questions/{questionId}/keywords` | 词云接口 | 无需提交文本 | 当前题目的全部回答关键词 |
-| `POST /api/ai/v1/questions/{questionId}/viewpoints` | 观点归纳接口 | 无需提交文本；仅教师 | 当前题目的全部回答观点 |
-| `POST /api/ai/v1/rooms/{roomId}/questions/merge` | 问题合并接口 | 无需提交文本；仅教师、仅提问房间 | 本房间全部学生提问的分组 |
+## 配置与启动
 
-字段限制、422 响应和降级规则以 AI 服务分支的 `app/models.py`、`app/main.py` 为准。Java 路径固定，调用方不能指定任意 Python URL。
+Java：
 
-## 回答提交与权限
+```sh
+export AI_SERVICE_BASE_URL=http://127.0.0.1:8000
+export AI_SERVICE_API_KEY='自行生成的服务密钥'
+cd backend-java
+./gradlew bootRun --args="--server.address=127.0.0.1 --server.port=8081"
+```
 
-学生调用 `POST /api/questions/{questionId}/answers` 或 `POST /api/rooms/{roomId}/audience-questions` 时，Java 先验证房间类型、成员身份、提交状态与长度，再调用 Python 敏感词接口。检测命中返回 422 `{"error":"sensitive_content","matched":[...]}`，不写入内容；检测成功且未命中才保存。AI 服务不可用或响应异常时，允许保存，响应头 `X-AI-Moderation: unavailable`；正常检测为 `checked`。绿色前端同源代理会转发该响应头。
+Python 在自己的终端配置相同值（或写入不入库的 `python/.env`）：
 
-课堂上下文接口由服务端查询数据，客户端不能指定回答或提问数组。学生只能为已加入、回答已公开的当前题目提取关键词；观点归纳仅限回答房间教师；问题合并仅限提问房间教师，且只能操作自己课程下的房间。合并不会修改原始提问。当前演示账号为本地临时身份，正式联调仍需与后端 A 的身份体系整合。未配置 LLM 时，观点与问题合并会返回 `degraded: true` 的规则结果。
+```sh
+export SERVICE_API_KEY='与 Java 相同的服务密钥'
+cd python
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+```
+
+模型密钥只在 Python 中配置 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`。Java 的 `AI_SERVICE_TIMEOUT_MS` 默认 45000；Spring 异步响应默认 60000 毫秒。Python 的模型请求有独立的总预算与并发限制，详见 [AI 服务说明](../python/README.md)。
+
+开发环境可以空服务密钥运行；使用密钥时两端必须一致。Python 生产环境要求至少 32 字符。资料、检索与词云不需要模型密钥；观点和问题合并可降级；有资料的答疑和活动总结需要真实模型。严格答疑找不到资料时直接拒答，不编造内容。
+
+## 已有能力的兼容
+
+`/api/ai/v1/health`、`sensitive/check`、`viewpoints/summarize`、`questions/merge`、`wordcloud/extract` 保留。页面的关键词、观点归纳、提问汇总继续使用 `/api/rooms/{roomId}/ai-tasks`，由 Java 读取原始记录并保存输入快照。
+
+v3 的 `mode` 由房间类型生成。观点归纳和问题合并最多 100 条，词云最多 500 条，文本合计最多 40000 字符；Java 在任务入库前检查，超限不截断、不丢弃记录。每个用户最多三个未完成 Java AI 任务，失败重试仍受限制。观点结果可显示来源回答编号和代表回答；问题合并可显示主持建议。
+
+## 房间接口
+
+所有下列路径均以 `/api/rooms/{roomId}/ai/v3` 开头。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/health` | 服务和模型配置状态 |
+| GET / POST | `/knowledge/documents` | 当前房间资料列表；新增 `{title,text}` |
+| GET / PUT / DELETE | `/knowledge/documents/{id}` | 元信息、整体替换文本、删除资料 |
+| POST | `/knowledge/files?filename=...` | 原始二进制文件导入；可带 `title`、`documentId` 替换已有文件 |
+| POST | `/knowledge/search` | `{query,top_k}`，top_k 为 1–8 |
+| GET | `/knowledge/audit` | 房主查看本范围资料操作记录 |
+| POST | `/qa/answer` | 普通资料答疑 |
+| POST | `/qa/stream` | SSE 流式资料答疑 |
+| POST | `/activities/analyze` | 同步活动分析 |
+| POST | `/activities/jobs` | 后台活动分析 |
+| GET | `/jobs/{id}` | 当前房间的后台任务状态 |
+
+答疑请求为 `{question,style,require_sources,document_ids}`。style 为 concise/explain/guide，默认 explain；require_sources 默认 true。mode、topic、use_knowledge 和范围由 Java 决定，不接收客户端提供的任意参考内容或互动记录。
+
+活动分析请求只接受可选的 `{from,to}` 时间范围，起始时间包含、结束时间不包含。Java 从该房间数据库读取问题、回答和评论，最多 300 条、40000 字符。参与者标识先按房间哈希，再用于 Python 的去重统计；分析原始记录不会取自浏览器传入的数组。
+
+文本资料最多 200000 字符；文件为 TXT/PDF/PPTX、最多 8 MiB。文件名经过 URL 编码，文件字节不进行 JSON 序列化。解析失败保留旧版资料。文件导入和活动分析使用 Python 的持久化后台任务；页面保存任务编号，刷新后重新打开对应面板可继续查询。失败任务不自动重新导入或生成，避免重复副作用。
+
+## SSE 与错误
+
+Java 逐块转发并显式调用 Servlet 响应刷新，不依赖 Spring 包装输出流的 flush；首事件到达时间有真实 HTTP 测试保护，不等待全部生成完成才返回。前端区分 meta、delta、done、error：delta 仅为临时内容，只有 done 才确认最终结果。引用错误、断流、超时、取消或没有收到 done 时，都清除临时内容。关闭面板或切换房间会取消前端读取；不缓存半份回答。
+
+Python 的 401/403 是服务授权错误，Java 转为 502 `ai_service_auth_failed`，避免错误地注销终端用户。连接失败为 503，超时为 504；上游 5xx 转成不包含内部诊断的 502。业务校验和范围内的 404 等状态保留。`degraded=true` 是可识别的降级结果，不作为 HTTP 失败处理。
+
+## 验证
+
+- Java：`cd backend-java && ./gradlew spotlessCheck test bootJar`。
+- Python：在 `python/` 下执行 `python -m pytest -q`。
+- 流式解析：`node --test tests/ai-v3-stream.test.cjs`。
+- 完整联调：使用已安装依赖的 Python 执行 `tests/run-ai-v3-integration.py`，可通过 `--java`、`--node`、`--chrome`、`--playwright-module` 指定环境。
+
+完整联调会在独立端口启动真实 Java/Python 服务、临时 H2/SQLite 数据库及一个明确标记的本地模拟模型，再运行教师/学生浏览器流程；不调用付费或外部模型。日志、截图和临时数据库位于打印的系统临时目录，结束后关闭该脚本启动的服务。模拟测试不代表目标模型的推理质量、耗时或费用已经验收。

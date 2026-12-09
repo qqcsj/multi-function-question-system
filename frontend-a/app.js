@@ -100,16 +100,16 @@ function connection(ok) {
 }
 
 /* ---------- API ---------- */
-async function api(path, { method = 'GET', body, raw = false, timeout = 12000 } = {}) {
+async function api(path, { method = 'GET', body, raw = false, timeout = 12000, binary = false, signal } = {}) {
   const requestToken = state.token;
   const headers = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined) headers['Content-Type'] = binary ? 'application/octet-stream' : 'application/json';
   if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
   const response = await fetch(API_BASE + path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
+    body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
     cache: 'no-store',
   });
   if (response.status === 401 && requestToken && requestToken === state.token && !path.startsWith('/api/auth/')) {
@@ -121,7 +121,8 @@ async function api(path, { method = 'GET', body, raw = false, timeout = 12000 } 
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
   if (!response.ok) {
-    const reason = data && (data.reason || data.error || data.message);
+    const detail = data && (data.reason || data.error || data.message);
+    const reason = typeof detail === 'string' ? detail : detail?.message || detail?.code;
     const err = new Error(reason || `请求失败（${response.status}）`);
     err.status = response.status;
     throw err;
@@ -379,6 +380,7 @@ function logout(clearRoom=true) {
   if ($('#dialog').open) $('#dialog').close();
   connection(false);
   render();
+  aiTools?.update();
 }
 
 /* ---------- 工作空间（大厅） ---------- */
@@ -1059,6 +1061,8 @@ aiTools = window.setupAi ? window.setupAi({
     const q = questions().find((x) => String(x.id) === String(state.questionId)) || questions().at(-1) || null;
     return {
       room: state.room,
+      username: state.username,
+      canManage: state.room?.username === state.username,
       question: q,
       answers: q ? state.messages.filter((m) => m.typeCode === 1 && String(m.replyToId) === String(q.id)) : [],
       questions: questions(),
