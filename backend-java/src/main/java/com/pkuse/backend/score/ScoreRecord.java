@@ -45,6 +45,16 @@ public class ScoreRecord {
   @Column(name = "awarded_at", nullable = false)
   private Instant awardedAt;
 
+  private Instant archivedAt;
+
+  public void archive(Instant at) {
+    this.archivedAt = at;
+  }
+
+  public void setPoints(int points) {
+    this.points = points;
+  }
+
   protected ScoreRecord() {}
 
   public ScoreRecord(

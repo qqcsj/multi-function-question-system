@@ -60,6 +60,18 @@ public class RoomConnectionRegistry {
     return true;
   }
 
+  public void sendToUser(String user, String payload) {
+    WebSocketSession session = userSessions.get(user);
+    if (session == null) return;
+    synchronized (session) {
+      try {
+        if (session.isOpen()) session.sendMessage(new TextMessage(payload));
+      } catch (IOException | IllegalStateException ex) {
+        closeQuietly(session);
+      }
+    }
+  }
+
   public void broadcast(Long roomId, String payload) {
     Set<WebSocketSession> sessions = roomSessions.get(roomId);
     if (sessions == null || sessions.isEmpty()) {
@@ -89,7 +101,9 @@ public class RoomConnectionRegistry {
 
   private void send(Set<WebSocketSession> sessions, WebSocketSession session, TextMessage message) {
     try {
-      session.sendMessage(message);
+      synchronized (session) {
+        if (session.isOpen()) session.sendMessage(message);
+      }
     } catch (IOException | IllegalStateException ex) {
       sessions.remove(session);
       sessionRooms.remove(session);

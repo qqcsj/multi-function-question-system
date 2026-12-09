@@ -1,0 +1,15 @@
+/* Business controls reuse the current main-branch design tokens. */
+
+.group-polls details, .room-history form { margin: 18px 0; }
+.group-polls summary, .room-history summary { cursor: pointer; padding: 12px; }
+.poll-item { border-top: 1px solid var(--line); padding: 24px 0; }
+.poll-option { display: flex; align-items: center; gap: 10px; padding: 10px 0; overflow-wrap: anywhere; }
+.poll-ranking { list-style: none; padding: 0; margin: 20px 0; }
+.poll-ranking li { display: grid; grid-template-columns: minmax(80px,1fr) minmax(70px,2fr) auto; gap: 12px; align-items: center; padding: 7px 0; }
+.poll-ranking meter { width: 100%; }
+.batch-tools { margin: 18px 0; padding: 18px; border: 1px solid var(--line); }
+.batch-tools label { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.batch-tools input[type=number] { width: 80px; }
+.grade-record button { padding: 4px 8px; font-size: 12px; }
+
+.room-workspace .chat-form button { white-space: nowrap; flex-shrink: 0; }

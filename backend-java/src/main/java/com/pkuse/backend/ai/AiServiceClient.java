@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AiServiceClient {
-  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(35);
+  private final Duration requestTimeout;
   private static final String UNAVAILABLE = "{\"error\":\"ai_service_unavailable\"}";
   private static final String TIMEOUT = "{\"error\":\"ai_service_timeout\"}";
   private static final String UPSTREAM_ERROR = "{\"error\":\"ai_service_error\"}";
@@ -22,7 +22,15 @@ public class AiServiceClient {
   private final HttpClient httpClient;
   private final URI baseUri;
 
-  public AiServiceClient(@Value("${ai.service.base-url:http://localhost:8000}") String baseUrl) {
+  public AiServiceClient(String baseUrl) {
+    this(baseUrl, 35000);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public AiServiceClient(
+      @Value("${ai.service.base-url:http://localhost:8000}") String baseUrl,
+      @Value("${ai.service.timeout-ms:35000}") long timeoutMs) {
+    this.requestTimeout = Duration.ofMillis(Math.max(1, timeoutMs));
     String normalized = baseUrl.replaceAll("/+$", "");
     this.baseUri = URI.create(normalized + "/");
     this.httpClient =
@@ -34,13 +42,13 @@ public class AiServiceClient {
 
   public ResponseEntity<String> get(String path) {
     return exchange(
-        HttpRequest.newBuilder(baseUri.resolve(path)).timeout(REQUEST_TIMEOUT).GET().build());
+        HttpRequest.newBuilder(baseUri.resolve(path)).timeout(requestTimeout).GET().build());
   }
 
   public ResponseEntity<String> post(String path, byte[] json) {
     return exchange(
         HttpRequest.newBuilder(baseUri.resolve(path))
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(requestTimeout)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofByteArray(json))
             .build());

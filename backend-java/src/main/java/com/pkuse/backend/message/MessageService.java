@@ -42,6 +42,10 @@ public class MessageService {
 
   public Message send(Long roomId, String username, MessageSendRequest request) {
     Room room = requireMember(roomId, username);
+    if (room.getStateCode() == 2
+        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "room ended");
+    }
     MessageType type = resolveType(request.typeCode());
     authorize(room, type, username);
     String content = validateContent(request.content());
@@ -149,7 +153,8 @@ public class MessageService {
         message.getReplyToId(),
         message.getCreatedAt(),
         displayName,
-        reveal ? message.getUsername() : null);
+        reveal ? message.getUsername() : null,
+        message.getUsername().equals(username));
   }
 
   private void broadcastMessage(Room room, Message message) {
@@ -174,6 +179,8 @@ public class MessageService {
               + replyToId
               + ",\"displayName\":"
               + json(displayName)
+              + ",\"isMine\":"
+              + message.getUsername().equals(recipient)
               + "}}";
         });
   }
@@ -230,5 +237,6 @@ public class MessageService {
       Long replyToId,
       Instant createdAt,
       String displayName,
-      String username) {}
+      String username,
+      boolean isMine) {}
 }

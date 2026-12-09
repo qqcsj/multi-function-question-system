@@ -102,6 +102,7 @@ public class Room {
   }
 
   public void reopen(String newCode) {
+    this.endAt = null;
     this.stateCode = RoomState.NOT_STARTED.getCode();
     this.code = newCode;
   }

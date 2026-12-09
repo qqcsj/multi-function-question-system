@@ -26,7 +26,11 @@ public class SecurityConfig {
                 auth.requestMatchers("/api/auth/register", "/api/auth/login", "/ws")
                     .permitAll()
                     .requestMatchers(
-                        "/api/scores", "/api/courses/*/scores", "/api/courses/*/scores/**")
+                        "/api/scores",
+                        "/api/scores/**",
+                        "/api/answers/*/score",
+                        "/api/courses/*/scores",
+                        "/api/courses/*/scores/**")
                     .hasRole("TEACHER")
                     .requestMatchers("/api/**")
                     .authenticated()
