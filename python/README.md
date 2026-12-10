@@ -1,34 +1,45 @@
-# 多功能问答互动系统 · AI 服务 v1
+# 多功能问答互动系统 · AI 服务 v3
 
-这是一个与原 `ai/` 目录完全独立的新实现，不会依赖或修改旧版代码。
+面向课堂、讲座和讨论活动的 Python AI 服务。沿用 `app/`、`app/services/`、`tests/`、`data/` 和 `docs/` 目录，通过 Java 后端接入业务系统。兼容纯文本大模型，不依赖多模态能力。
 
 ## 已实现功能
 
 - `GET /api/v1/health`：服务健康检查
 - `POST /api/v1/sensitive/check`：基于 Trie/DFA 最长匹配的敏感词检测
-- `POST /api/v1/viewpoints/summarize`：观点归纳，支持人数由 Python 根据回答编号计算
+- `POST /api/v1/viewpoints/summarize`：观点归纳，回答数量由 Python 根据回答编号计算
 - `POST /api/v1/questions/merge`：相似问题分组与合并
 - `POST /api/v1/wordcloud/extract`：jieba 分词、停用词过滤、TF-IDF 权重和词频统计
 - LLM 超时、网络故障、非法 JSON、错误编号等情况的确定性降级
 - 不调用真实 LLM 的自动测试
+- 观点和问题来源追溯、问题类别与优先级、可选语义审核和主题解读
+- `POST /api/v1/qa/answer`：独立问题答疑，支持参考文本、知识库检索和来源校验
+- `POST /api/v1/qa/stream`：SSE 流式答疑，最终结果完成引用校验后确认
+- `/api/v1/knowledge/*`：资料导入、更新、删除、检索和范围内审计
+- `POST /api/v1/activities/analyze`：活动总结、主要观点、争议、待回应问题及阶段洞察
+- `POST /api/v1/activities/jobs`、`GET /api/v1/jobs/{id}`：后台分析与任务状态
+- 服务鉴权、范围隔离、请求限制、隐私脱敏、连接池、并发控制、缓存与故障熔断
+
+本次范围不包含自动出题、辅助评分、多轮对话记忆或个人复习画像。
+
+接口字段、请求示例、错误处理与部署边界见 [AI 服务接口与联调说明](docs/AI服务接口与联调说明.md)。逐项变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
 ## 1. 使用 Conda 环境并安装依赖
 
 ```powershell
-cd D:\SE\multi-function-question-system\ai_service_v1
+cd D:\SE\multi-function-question-system\python
 conda activate ai-env
-python -m pip install -r requirements.txt
+python -m pip install --no-user -r requirements.txt
 ```
 
 如果当前终端不能正常执行 `conda activate`，可以不激活环境，直接运行：
 
 ```powershell
-conda run -n ai-env python -m pip install -r requirements.txt
+conda run -n ai-env python -m pip install --no-user -r requirements.txt
 ```
 
 ## 2. 配置
 
-复制示例配置：
+首次使用时复制示例配置；已有 `.env` 时请按示例补充新配置，保留原有密钥：
 
 ```powershell
 Copy-Item .env.example .env
@@ -44,21 +55,25 @@ LLM_MODEL=
 
 项目不会把 API Key 写入源代码。`.env` 已被 `.gitignore` 忽略。
 
-如果暂时不填写，健康检查、敏感词和词云仍然可用；观点归纳及问题合并会返回可用的降级结果，并标记 `degraded=true`。
+如果暂时不填写，健康检查、本地敏感词、词云、资料管理和检索仍然可用；观点归纳及问题合并返回本地降级结果，标记 `degraded=true`。需要模型的答疑、活动分析会明确报错；严格资料答疑无匹配资料时直接拒答。
+
+开发环境可以不配置 `SERVICE_API_KEY`；生产环境设置 `APP_ENV=production`，必须提供至少 32 字符的服务密钥。Java 通过 `X-Service-Key` 调用。知识库、答疑、活动分析和任务查询还必须携带经 Java 权限校验的 `X-Scope-ID`，例如 `course:42` 或 `lecture:18`。该头代表可信业务范围，不等同于终端用户登录凭证。
 
 ## 3. 启动
 
-##### 不输出日志
+### 本地开发
+
 ```powershell
-conda run -n ai-env python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+conda run -n ai-env python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --no-access-log
 ```
 
-##### 输出日志
+### 单进程运行
+
 ```powershell
-conda run --no-capture-output -n ai-env python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --access-log --log-level info
+conda run --no-capture-output -n ai-env python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log --log-level info
 ```
 
-打开 Swagger：
+开发环境打开 Swagger（生产环境关闭文档端点）：
 
 ```text
 http://localhost:8000/docs
@@ -76,7 +91,7 @@ http://localhost:8000/api/v1/health
 conda run -n ai-env python -m pytest -v
 ```
 
-测试通过 monkeypatch 模拟 LLM 响应，不消耗 API 额度。
+测试通过 monkeypatch 和 HTTP 模拟响应验证模型成功、超时、限流、重试、引用校验及流式处理，不消耗 API 额度。文件解析测试使用内存中构造的 PDF/PPTX，数据库使用测试临时目录。
 
 ## 5. Java 后端联调约定
 
@@ -98,7 +113,11 @@ Docker Compose 中应使用 Python 服务名，例如：
 http://ai-service:8000
 ```
 
-建议 Java 端连接超时设为 3 秒，响应超时设为 35 秒，最多重试一次。`degraded=true` 是正常的降级响应，不应直接视为 HTTP 调用失败。
+容器间访问需要在容器内监听 `0.0.0.0`，并配置服务密钥与内部网络；上面的默认启动命令只监听本机。
+
+建议 Java 端连接超时设为 3 秒，响应超时设为 45 秒；资料上传和后台任务提交不应盲目重试，以免产生重复任务。`degraded=true` 表示本地算法结果，不应直接视为 HTTP 调用失败。流式失败后应丢弃暂定内容。
+
+默认 SQLite 数据文件位于 `data/ai_service.sqlite3`，启动自动创建，已加入 Git 忽略规则。资料文本、索引、审计和任务结果保存在本地 AI 数据库中，不连接 Java 业务数据库。当前后台队列采用单进程，同一数据库启动第二个实例时会拒绝启动；正常重启后，未完成任务标记失败，已完成任务结果在保留期内仍可查询。
 
 ## 6. 数据文件
 
@@ -107,4 +126,6 @@ http://ai-service:8000
 - `data/user_dict.txt`：jieba 自定义词典，格式与 jieba 用户词典一致
 
 修改这些文件后需要重启服务。
+
+资料支持 UTF-8 TXT、文字型 PDF、文字型 PPTX；PPTX 表格可提取。图片、复杂图表、公式、动画、视频及讲者备注不保证理解，解析时返回警告；纯扫描资料无可用文本时失败。OCR 和多模态解析是后续可选能力。
 
