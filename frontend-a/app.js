@@ -53,7 +53,12 @@ const state = Vue.reactive({
   answeredQuestionIds: new Set(),
   ownQuestionIds: new Set(),
   votedQuestionIds: new Set(),
+  unreadDiscussions: new Set(),
+  unreadAnswers: new Set(),
+  unreadQuestions: new Set(),
 });
+const ownSentIds = new Set();
+const pendingOwnSends = [];
 const answerDrafts = new Map();
 const chatDraft = Vue.ref('');
 const roomView = Vue.ref('class');
@@ -93,10 +98,31 @@ function connection(ok) {
   $('#connection').textContent = state.token ? (ok ? '已连接' : '正在重连') : '未登录';
 }
 
+/* ---------- 窗口标识（避免多标签页互相踢下线导致反复“正在重连”） ---------- */
+function makeWindowId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+const WINDOW_ID = (() => {
+  try {
+    let id = sessionStorage.getItem('wenjian.windowId');
+    if (!id || !/^[a-fA-F0-9-]{36}$/.test(id)) {
+      id = makeWindowId();
+      sessionStorage.setItem('wenjian.windowId', id);
+    }
+    return id;
+  } catch {
+    return makeWindowId();
+  }
+})();
+
 /* ---------- API ---------- */
 async function api(path, { method = 'GET', body, raw = false, timeout = 12000 } = {}) {
   const requestToken = state.token;
-  const headers = {};
+  const headers = { 'X-Classroom-Window': WINDOW_ID };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
   const response = await fetch(API_BASE + path, {
@@ -125,9 +151,10 @@ async function api(path, { method = 'GET', body, raw = false, timeout = 12000 } 
 
 /* ---------- WebSocket ---------- */
 function wsUrl() {
-  if (WS_BASE) return WS_BASE + '?token=' + encodeURIComponent(state.token);
+  const qs = '?token=' + encodeURIComponent(state.token) + '&windowId=' + encodeURIComponent(WINDOW_ID);
+  if (WS_BASE) return WS_BASE + qs;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return proto + '://' + location.host + '/ws?token=' + encodeURIComponent(state.token);
+  return proto + '://' + location.host + '/ws' + qs;
 }
 const realtime=useRoomSocket({
   url:wsUrl, session:()=>state.token,
@@ -170,17 +197,105 @@ function refreshQuestionData() {
   if (!state.room || !qid) return;
   loadQuestionAnswers(qid);
 }
+function isOwnMessage(m) {
+  if (ownSentIds.has(String(m.id))) return true;
+  if (m.username && m.username === state.username) return true;
+  const now = Date.now();
+  const idx = pendingOwnSends.findIndex(
+    (p) => p.typeCode === m.typeCode && p.content === m.content && now - p.at < 8000,
+  );
+  if (idx !== -1) {
+    pendingOwnSends.splice(idx, 1);
+    ownSentIds.add(String(m.id));
+    return true;
+  }
+  return false;
+}
+function clearUnread(kind = 'all', id = null) {
+  const removeFrom = (set) => {
+    if (id != null) set.delete(String(id));
+    else set.clear();
+  };
+  if (kind === 'discussion' || kind === 'all') removeFrom(state.unreadDiscussions);
+  if (kind === 'answer' || kind === 'all') removeFrom(state.unreadAnswers);
+  if (kind === 'question' || kind === 'all') removeFrom(state.unreadQuestions);
+}
+function hasUnreadAnswers(questionId) {
+  if (!isTeacher() || !state.unreadAnswers.size) return false;
+  return answers(questionId).some((a) => state.unreadAnswers.has(String(a.id)));
+}
+function focusUnread(kind) {
+  if (kind === 'discussion') {
+    roomView.value = 'class';
+    requestAnimationFrame(() => {
+      const panel = document.getElementById('discussion-panel');
+      panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const log = document.getElementById('discussion-log');
+      if (log) log.scrollTop = log.scrollHeight;
+    });
+    return;
+  }
+  if (kind === 'answer') {
+    roomView.value = 'class';
+    const firstId = [...state.unreadAnswers].at(-1);
+    const msg = state.messages.find((m) => String(m.id) === String(firstId));
+    if (msg?.replyToId && String(state.questionId) !== String(msg.replyToId)) {
+      selectQuestion(msg.replyToId);
+    }
+    requestAnimationFrame(() => {
+      document.getElementById('answer-wall')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return;
+  }
+  if (kind === 'question') {
+    roomView.value = 'class';
+    requestAnimationFrame(() => {
+      document.getElementById('lecture-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+}
+function renderBeacon() {
+  const box = $('#teacher-beacon');
+  if (!box) return;
+  if (!state.room || !isTeacher()) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const qCount = state.unreadQuestions.size;
+  const aCount = state.unreadAnswers.size;
+  const dCount = state.unreadDiscussions.size;
+  if (!qCount && !aCount && !dCount) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const parts = [];
+  if (qCount) parts.push(`<button type="button" class="beacon-link" data-action="focus-unread-question">新提问 <b>${qCount}</b></button>`);
+  if (aCount) parts.push(`<button type="button" class="beacon-link" data-action="focus-unread-answer">新回答 <b>${aCount}</b></button>`);
+  if (dCount) parts.push(`<button type="button" class="beacon-link" data-action="focus-unread-discussion">讨论区 <b>${dCount}</b></button>`);
+  box.hidden = false;
+  box.innerHTML = `<span class="beacon-dot" aria-hidden="true"></span><div class="beacon-links">${parts.join('')}</div><button type="button" class="beacon-dismiss" data-action="clear-unread-all" title="全部标记已查看">已阅</button>`;
+}
 function addMessage(m, viaWs) {
   if (!state.room) return;
   if (!m.createdAt) m.createdAt = new Date().toISOString(); // 广播不含时间，回退为客户端接收时间
   const existing = state.messages.find((x) => String(x.id) === String(m.id));
   if (existing) {
     if (!existing.username && m.username) existing.username = m.username;
+    if (m.isTeacher) existing.isTeacher = true;
+    if (m.displayName && (!existing.displayName || existing.displayName === '同学')) existing.displayName = m.displayName;
     if (viaWs && m.typeCode === 2 && !state.questionId) state.questionId = String(m.id);
     render();
     return;
   }
   state.messages.push(m);
+  if (viaWs && isTeacher() && !isOwnMessage(m)) {
+    const id = String(m.id);
+    if (m.typeCode === 0) state.unreadDiscussions.add(id);
+    else if (m.typeCode === 1) state.unreadAnswers.add(id);
+    else if (m.typeCode === 2) state.unreadQuestions.add(id);
+  }
   if (m.typeCode === 2) state.questionId = String(m.id);
   render();
 }
@@ -344,6 +459,8 @@ function logout(clearRoom=true) {
   state.token = null; state.role = null; state.username = null; state.me = null;
   state.room = null; state.messages = []; state.settings = null; state.stateCode = 0;
   state.questionId = null; state.ownAnswerIds = new Set();
+  state.unreadDiscussions = new Set(); state.unreadAnswers = new Set(); state.unreadQuestions = new Set();
+  ownSentIds.clear(); pendingOwnSends.length = 0;
   answerDrafts.clear();
   chatDraft.value = '';
   store.auth = null;
@@ -422,19 +539,51 @@ const DiscussionPanel = {
   setup() {
     const enabled = Vue.computed(() => state.settings?.discussion);
     const open = Vue.computed(() => enabled.value && !roomEnded());
-    return { enabled, open, roomEnded, messages: Vue.computed(discussions), chatDraft, time };
+    const unreadCount = Vue.computed(() => (isTeacher() ? state.unreadDiscussions.size : 0));
+    const isUnread = (id) => isTeacher() && state.unreadDiscussions.has(String(id));
+    const resizeChat = (el) => {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 128) + 'px';
+    };
+    const onChatKeydown = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        e.target.form?.requestSubmit();
+      }
+    };
+    Vue.watch(chatDraft, (val) => {
+      if (!val) requestAnimationFrame(() => resizeChat(document.getElementById('chat-text')));
+    });
+    return { enabled, open, roomEnded, messages: Vue.computed(discussions), chatDraft, time, unreadCount, isUnread, clearUnread, resizeChat, onChatKeydown };
   },
-  template: `<section class="panel">
-    <div class="panel-title"><h2>讨论区</h2><span class="tag" :class="{warm: !open}">{{ enabled ? (roomEnded() ? '已结束' : '开放中') : '暂未开放' }}</span></div>
+  template: `<section class="panel" id="discussion-panel" :class="{'has-beacon': unreadCount > 0}">
+    <div class="panel-title">
+      <div class="panel-title-left">
+        <h2>讨论区</h2>
+        <button v-if="unreadCount > 0" type="button" class="beacon-chip" @click="clearUnread('discussion')" title="点击标记全部讨论已查看">
+          <span class="beacon-dot beacon-dot--sm" aria-hidden="true"></span>
+          <span>{{ unreadCount }} 条新消息</span>
+        </button>
+      </div>
+      <span class="tag" :class="{warm: !open}">{{ enabled ? (roomEnded() ? '已结束' : '开放中') : '暂未开放' }}</span>
+    </div>
     <div class="discussion-log" id="discussion-log">
-      <article v-for="message in messages" :key="message.id" class="chat">
-        <div class="chat-meta"><span>{{ message.displayName ?? '同学' }}</span><time>{{ time(message.createdAt) }}</time></div>
+      <article v-for="message in messages" :key="message.id" class="chat" :class="{'is-unread': isUnread(message.id), 'is-teacher': message.isTeacher}"
+        @click="isUnread(message.id) && clearUnread('discussion', message.id)"
+        :title="isUnread(message.id) ? '点击标记为已查看' : undefined">
+        <div class="chat-meta">
+          <span class="chat-author"><span v-if="isUnread(message.id)" class="beacon-dot beacon-dot--xs" aria-hidden="true"></span>{{ message.displayName ?? '同学' }}<span v-if="message.isTeacher" class="teacher-badge">教师</span></span>
+          <time>{{ time(message.createdAt) }}</time>
+        </div>
         <p>{{ message.content }}</p>
       </article>
       <p v-if="!messages.length" class="helper">讨论从一个想法开始。</p>
     </div>
     <form id="chat-form" class="chat-form">
-      <input id="chat-text" v-model="chatDraft" name="content" aria-label="讨论内容" maxlength="500" :placeholder="open ? '分享一个想法……' : '等待开放讨论'" :disabled="!open">
+      <textarea id="chat-text" v-model="chatDraft" name="content" rows="1" aria-label="讨论内容" maxlength="500"
+        :placeholder="open ? '分享一个想法……（Enter 发送，Shift+Enter 换行）' : '等待开放讨论'"
+        :disabled="!open" @input="resizeChat($event.target)" @keydown="onChatKeydown"></textarea>
       <button aria-label="发送讨论" class="primary" :disabled="!open">发送</button>
     </form>
   </section>`,
@@ -537,7 +686,7 @@ function enterRoom(room) {
   scoreRecords.value = [];
   state.totals = [];
   state.scores = {};
-  state.courseId = localStorage.getItem('wenjian.course:'+state.username+':'+room.id) || room.courseId || String(room.id);
+  state.courseId = room.courseId || String(room.id);
   state.room = room;
   state.messages = [];
   state.settings = { anonymous: room.anonymous, discussion: room.discussion, visible: room.visible };
@@ -549,6 +698,11 @@ function enterRoom(room) {
   state.votedQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.votes:'+state.username+':'+room.id)||'[]'));
   state.ownAnswerIds = new Set(JSON.parse(localStorage.getItem('wenjian.answers:'+state.username+':'+room.id)||'[]'));
   state.answeredQuestionIds = new Set(JSON.parse(localStorage.getItem('wenjian.answeredQuestions:'+state.username+':'+room.id)||'[]'));
+  state.unreadDiscussions = new Set();
+  state.unreadAnswers = new Set();
+  state.unreadQuestions = new Set();
+  ownSentIds.clear();
+  pendingOwnSends.length = 0;
   answerDrafts.clear();
   chatDraft.value = '';
   render();
@@ -557,7 +711,6 @@ function enterRoom(room) {
   if(isTeacher()) loadScores();
   loadRoomQuestions().catch((err) => toast('加载问题失败：' + err.message));
   loadDiscussions();
-  aiTools?.update();
 }
 
 async function loadScores() {
@@ -633,6 +786,7 @@ async function loadDiscussions() {
       if (existing) {
         if (d.displayName) existing.displayName = d.displayName;
         if (d.username) existing.username = d.username;
+        if (d.isTeacher) existing.isTeacher = true;
         continue;
       }
       state.messages.push(d);
@@ -648,10 +802,11 @@ async function leaveRoom() {
   try { await api('/api/rooms/leave', { method: 'POST' }); } catch {}
   state.room = null; state.messages = []; state.settings = null; state.questionId = null;
   state.stateCode = 0; state.ownAnswerIds = new Set();
+  state.unreadDiscussions = new Set(); state.unreadAnswers = new Set(); state.unreadQuestions = new Set();
+  ownSentIds.clear(); pendingOwnSends.length = 0;
   answerDrafts.clear();
   chatDraft.value = '';
   render();
-  aiTools?.update();
 }
 
 async function sendMessage(typeCode, content, replyToId) {
@@ -659,9 +814,13 @@ async function sendMessage(typeCode, content, replyToId) {
   if(!room || roomEnded())throw new Error('本场已结束，无法继续提交。');
   if(typeCode===1 && !roomStarted())throw new Error('课堂尚未开始，暂不能作答。');
   let msg;
+  const pending = { typeCode, content, at: Date.now() };
+  pendingOwnSends.push(pending);
   try {
     msg = await api(`/api/rooms/${state.room.id}/messages`, { method: 'POST', body: { typeCode, content, replyToId: replyToId ?? null } });
   } catch (err) {
+    const idx = pendingOwnSends.indexOf(pending);
+    if (idx !== -1) pendingOwnSends.splice(idx, 1);
     if (state.room===room && typeCode===1 && err.status===409 && /already answered/i.test(err.message)) {
       state.answeredQuestionIds.add(String(replyToId));
       localStorage.setItem('wenjian.answeredQuestions:'+state.username+':'+room.id,JSON.stringify([...state.answeredQuestionIds]));
@@ -672,6 +831,16 @@ async function sendMessage(typeCode, content, replyToId) {
     }
     if (err && err.status === 422) throw new Error('检测到敏感内容，消息未发布，请修改后重试。');
     throw err;
+  }
+  const pIdx = pendingOwnSends.indexOf(pending);
+  if (pIdx !== -1) pendingOwnSends.splice(pIdx, 1);
+  if (msg?.id != null) {
+    ownSentIds.add(String(msg.id));
+    if (isTeacher()) msg.isTeacher = true;
+    if (!msg.displayName) msg.displayName = state.me?.displayName || state.username;
+    state.unreadDiscussions.delete(String(msg.id));
+    state.unreadAnswers.delete(String(msg.id));
+    state.unreadQuestions.delete(String(msg.id));
   }
   if(state.room!==room)return msg;
   if (typeCode === 1) {
@@ -782,14 +951,51 @@ async function scoreAnswer(answer, points) {
 }
 
 async function exportCsv() {
-  const courseId = state.courseId.trim();
-  if (!courseId) { toast('请先填写课程班 ID'); return; }
-  const res = await api(`/api/courses/${encodeURIComponent(courseId)}/scores/export`, { raw: true });
-  if (!res.ok) { toast('导出失败（' + res.status + '）'); return; }
-  const url = URL.createObjectURL(await res.blob());
+  const room = state.room;
+  if (!room) return;
+  const canonicalId = room.courseId || String(room.id);
+  let courseId = ($('#course-id')?.value ?? state.courseId ?? '').trim() || canonicalId;
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(courseId)) {
+    toast('课程班 ID 只能是字母、数字、下划线或连字符');
+    return;
+  }
+  let totals;
+  try {
+    totals = await api(`/api/courses/${encodeURIComponent(courseId)}/scores`);
+  } catch (err) {
+    if (err.status === 404 && courseId !== canonicalId) {
+      courseId = canonicalId;
+      state.courseId = canonicalId;
+      totals = await api(`/api/courses/${encodeURIComponent(courseId)}/scores`);
+    } else if (err.status === 403) {
+      toast('仅该课程房间的创建教师可导出成绩。');
+      return;
+    } else {
+      toast('读取成绩失败：' + err.message);
+      return;
+    }
+  }
+  if (state.room !== room) return;
+  state.totals = totals || [];
+  if (!state.totals.length) {
+    toast('课程班 ' + courseId + ' 暂无加分记录，请先为学生回答加分后再导出。');
+    return;
+  }
+  const csvCell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = ['studentId,totalPoints'].concat(
+    state.totals.map((t) => `${csvCell(t.studentId)},${Number(t.totalPoints) || 0}`),
+  );
+  const csv = '\uFEFF' + rows.join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
-  a.href = url; a.download = 'course-' + courseId + '-scores.csv'; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  a.href = url;
+  a.download = 'course-' + courseId + '-scores.csv';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast('已导出课程成绩 CSV（' + courseId + '）');
 }
 
 /* ---------- 事件委托 ---------- */
@@ -841,6 +1047,10 @@ document.addEventListener('click', async (e) => {
     }
     if (a === 'export') { try { await exportCsv(); } catch (err) { toast(err.message); } return; }
     if (a === 'vote') { try { await vote(actionEl.dataset.id); } catch (err) { toast(err.message); } return; }
+    if (a === 'focus-unread-discussion') return focusUnread('discussion');
+    if (a === 'focus-unread-answer') return focusUnread('answer');
+    if (a === 'focus-unread-question') return focusUnread('question');
+    if (a === 'clear-unread-all') return clearUnread('all');
   }
 });
 
@@ -944,7 +1154,7 @@ const workspace = Vue.createApp({
     return { state, roomView, labels: STATES, modes: MODES, recentRooms, auth, restoreRoom,
       q: activeQuestion, questions, answerRows, visibleAnswers, isTeacher, canGrade, canProject,
        selectQuestion, questionCard, answerForm, teacherControls, scoresSection,
-       lectureQuestions, roomEnded, scoreAnswer, sendMessage, vote };
+       lectureQuestions, roomEnded, scoreAnswer, sendMessage, vote, clearUnread, hasUnreadAnswers };
   },
   template: `
     <teleport to="#room-toolbar" v-if="state.room">
@@ -975,7 +1185,7 @@ const workspace = Vue.createApp({
           <div class="question-rail-heading"><h2>题目</h2><button v-if="!roomEnded()" data-action="new-question">发新题</button></div>
           <button v-for="(item,index) in questions()" :key="item.id" type="button" class="question-link"
             :aria-current="q?.id===item.id?'true':null" @click="q?.id!==item.id && selectQuestion(item.id)">
-            <span>{{index+1}}</span><div><strong>{{item.content}}</strong><small>{{answerRows(item.id).length}} 条回答</small></div>
+            <span>{{index+1}}</span><div><strong>{{item.content}}</strong><small>{{answerRows(item.id).length}} 条回答<span v-if="hasUnreadAnswers(item.id)" class="beacon-dot beacon-dot--xs rail-beacon-dot" aria-label="有新回答"></span></small></div>
           </button>
           <p v-if="!questions().length" class="helper">暂无题目</p>
         </aside>
@@ -990,8 +1200,8 @@ const workspace = Vue.createApp({
               <div v-if="isTeacher() && state.room.code" class="projection-code"><small>输入房号加入</small><strong>{{state.room.code}}</strong></div>
             </div>
             <answer-wall v-if="isTeacher() && q" :items="visibleAnswers" :scores="state.scores" :teacher="true" :anonymous="state.settings.anonymous"
-              :mine="state.ownAnswerIds" @score="scoreAnswer"/>
-            <footer class="board-footer"><span>{{visibleAnswers.length}} 条回答</span><span>{{state.room.name}}</span></footer>
+              :mine="state.ownAnswerIds" :unread="state.unreadAnswers" @score="scoreAnswer" @read="clearUnread('answer',$event)" @clear-unread="clearUnread('answer')"/>
+            <footer class="board-footer"><span>{{visibleAnswers.length}} 条回答</span><span v-if="isTeacher() && state.unreadAnswers.size" class="board-footer-unread"><span class="beacon-dot beacon-dot--xs" aria-hidden="true"></span>{{state.unreadAnswers.size}} 条新回答</span><span v-else>{{state.room.name}}</span></footer>
           </section>
           <template v-if="!isTeacher() && q">
             <div :key="q.id" v-html="answerForm(q,state.settings)"></div>
@@ -1012,7 +1222,7 @@ const workspace = Vue.createApp({
         </aside>
       </div>
       <div v-else-if="state.room.modeCode===1" class="lecture-layout" :class="{'teacher-lecture':isTeacher()}">
-        <lecture-stage :room="{...state.room,...state.settings}" :items="lectureQuestions" :votes="state.votes" :ended="roomEnded()" :teacher="isTeacher()"/>
+        <lecture-stage :room="{...state.room,...state.settings}" :items="lectureQuestions" :votes="state.votes" :ended="roomEnded()" :teacher="isTeacher()" :unread="state.unreadQuestions" @read="clearUnread('question',$event)" @clear-unread="clearUnread('question')"/>
         <lecture-audience :items="lectureQuestions" :votes="state.votes" :mine="state.ownQuestionIds" :voted="state.votedQuestionIds"
           :ended="roomEnded()" :send="sendMessage" :vote="vote"/>
         <aside class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></aside>
@@ -1027,6 +1237,7 @@ const workspace = Vue.createApp({
 });
 for (const [name,component] of Object.entries(ClassroomUI)) workspace.component('Ui'+name,component);
 workspace.mount('#app');
+Vue.watchEffect(renderBeacon);
 boot();
 /* ---------- AI 助教（可选增强，失败不影响主流程） ---------- */
 aiTools = window.setupAi ? window.setupAi({
@@ -1037,11 +1248,16 @@ aiTools = window.setupAi ? window.setupAi({
     return {
       room: state.room,
       question: q,
-      answers: q ? state.messages.filter((m) => m.typeCode === 1 && String(m.replyToId) === String(q.id)) : [],
-      questions: questions(),
+      username: state.username,
     };
   },
 }) : null;
+Vue.watch(
+  () => [state.username, state.room?.id, state.room?.modeCode, state.role,
+    state.room?.modeCode === 0 ? state.questionId : null],
+  () => aiTools?.update(),
+  { immediate: true }
+);
 // 讲座模式的点赞计数不通过 WebSocket 广播，前端按 3 秒间隔拉取计数（见缺口清单第 8 条）。
 setInterval(() => { if (state.token && state.room && state.room.modeCode === 1) refreshVotes(); }, 3000);
 

@@ -1,24 +1,39 @@
 /* Live lecture board and audience interaction. */
 const LectureStage = {
-  props: ['room','items','votes','ended','teacher'],
+  props: ['room','items','votes','ended','teacher','unread'],
+  emits: ['read','clear-unread'],
   computed: {
-    totalVotes() { return this.items.reduce((sum,q) => sum + (this.votes[q.id] || 0), 0); }
+    totalVotes() { return this.items.reduce((sum,q) => sum + (this.votes[q.id] || 0), 0); },
+    unreadCount() { return this.teacher && this.unread ? this.unread.size : 0; }
   },
   methods: {
+    isUnread(id) { return !!(this.teacher && this.unread && this.unread.has(String(id))); },
     tallyGroups(count) {
       const shown = Math.min(count, 20);
       return Array.from({length: Math.ceil(shown / 5)}, (_, i) => Math.min(5, shown - i * 5));
     }
   },
-  template: `<section id="lecture-board" class="chalkboard lecture-board" aria-label="讲座大屏">
+  template: `<section id="lecture-board" class="chalkboard lecture-board" :class="{'has-unread':unreadCount>0}" aria-label="讲座大屏">
     <header class="board-top">
-      <div class="board-question"><small>讲座</small><h2>{{room.name}}</h2></div>
+      <div class="board-question">
+        <div class="board-kicker-row">
+          <small>讲座</small>
+          <button v-if="unreadCount>0" type="button" class="board-beacon-pill" @click="$emit('clear-unread')" title="点击标记全部新提问已查看">
+            <span class="beacon-dot" aria-hidden="true"></span>
+            <span>有 {{unreadCount}} 个新提问</span>
+          </button>
+        </div>
+        <h2>{{room.name}}</h2>
+      </div>
       <div v-if="room.code" class="projection-code"><small>打开问间，输入房号提问</small><strong>{{room.code}}</strong></div>
     </header>
     <ol v-if="teacher && items.length" class="lecture-ranking">
-      <li v-for="(item,i) in items" :key="item.id">
+      <li v-for="(item,i) in items" :key="item.id" :class="{'is-unread':isUnread(item.id)}" @click="isUnread(item.id) && $emit('read', String(item.id))" :title="isUnread(item.id)?'点击标记为已查看':undefined">
         <span class="lecture-rank">{{i+1}}</span>
-        <div><p>{{item.content}}</p><small>{{room.anonymous?'匿名提问':item.displayName||'同学'}}</small></div>
+        <div>
+          <p><span v-if="isUnread(item.id)" class="beacon-dot beacon-dot--sm board-inline-dot" aria-label="新提问"></span>{{item.content}}</p>
+          <small>{{room.anonymous?'匿名提问':item.displayName||'同学'}}<span v-if="isUnread(item.id)" class="board-new-tag"> · 新提问</span></small>
+        </div>
         <span class="lecture-tally" aria-hidden="true">
           <span v-for="(group,index) in tallyGroups(votes[item.id]||0)" :key="index" class="tally-group">
             <i v-for="stroke in group" :key="stroke"></i>
@@ -31,7 +46,7 @@ const LectureStage = {
       <img src="conversation-garden.svg" alt="">
       <p>等待听众提问</p>
     </div>
-    <footer class="board-footer"><span>{{items.length}} 个问题 · {{totalVotes}} 个赞</span><span v-if="ended">已结束</span></footer>
+    <footer class="board-footer"><span>{{items.length}} 个问题 · {{totalVotes}} 个赞</span><span v-if="unreadCount>0" class="board-footer-unread"><span class="beacon-dot beacon-dot--xs" aria-hidden="true"></span>{{unreadCount}} 个待查看</span><span v-else-if="ended">已结束</span></footer>
   </section>`
 };
 
