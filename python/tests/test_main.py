@@ -41,9 +41,13 @@ def test_sensitive_endpoint(monkeypatch) -> None:
         "matched": ["敏感词"],
         "replaced": "这句话含有***",
         "action": "mask",
-        "categories": [],
+        "categories": ["legacy"],
         "reason": None,
         "degraded": False,
+        "risk_score": 10,
+        "risk_level": "safe",
+        "need_llm": False,
+        "signals": [],
     }
 
 

@@ -318,8 +318,9 @@ def parse_activity(raw: str, request: ActivityRequest) -> ActivityResponse:
 
 MODERATION_SYSTEM_PROMPT = TASK_GUARD + """
 审核提供文本的语境。不要将正常课程引用、学术讨论直接认定为违规。
-只返回 JSON：{"action":"allow/review/block","categories":["abuse/privacy/advertising/unsafe/other"],"reason":"简短依据"}。
-action/categories 必须使用所列枚举中的单个值；categories 没有命中时用空数组。
-不要输出原隐私信息。无法确定时建议 review。
+只返回 JSON：{"action":"allow/block","categories":["abuse/privacy/advertising/unsafe/other"],"reason":"简短依据"}。
+action 必须二选一：判定违规或不安全时返回 block，否则返回 allow；不允许返回 review 或 mask。
+categories 必须使用所列枚举中的单个值；categories 没有命中时用空数组。
+不要输出原隐私信息。
 """
 

@@ -27,7 +27,8 @@ class HealthResponse(BaseModel):
 
 class SensitiveCheckRequest(BaseModel):
     text: Text = Field(description="待检测文本")
-    use_llm: bool = False
+    # None means automatic routing based on local risk analysis.
+    use_llm: bool | None = None
 
 
 class SensitiveCheckResponse(BaseModel):
@@ -38,6 +39,10 @@ class SensitiveCheckResponse(BaseModel):
     categories: list[str] = Field(default_factory=list)
     reason: str | None = None
     degraded: bool = False
+    risk_score: int = 0
+    risk_level: Literal["safe", "suspicious", "high"] = "safe"
+    need_llm: bool = False
+    signals: list[str] = Field(default_factory=list)
 
 
 class SummarizeRequest(BaseModel):
@@ -233,7 +238,7 @@ class ActivityResponse(BaseModel):
 
 
 class ModerationAnalysis(BaseModel):
-    action: Literal["allow", "mask", "review", "block"]
+    action: Literal["allow", "block"]
     categories: list[Literal["abuse", "privacy", "advertising", "unsafe", "other"]] = Field(max_length=5)
     reason: str = Field(min_length=1, max_length=300)
 

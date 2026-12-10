@@ -75,7 +75,7 @@ def load_settings() -> Settings:
         llm_max_retries=max(0, int(os.getenv("LLM_MAX_RETRIES", "1"))),
         cors_origins=_parse_origins(os.getenv("CORS_ORIGINS", "*")),
         sensitive_word_file=_resolve_project_path(
-            os.getenv("SENSITIVE_WORD_FILE", "data/sensitive_words.txt")
+            os.getenv("SENSITIVE_WORD_FILE", "data/sensitive_rules.json")
         ),
         stopword_file=_resolve_project_path(
             os.getenv("STOPWORD_FILE", "data/stopwords.txt")
