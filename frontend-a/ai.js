@@ -17,14 +17,15 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     if (room && !isTeacher()) actions = [['safety', '◇', '提交检测']];
     else if (room && room.modeCode === 0) actions = [['keywords', '✳', '课堂关键词'], ['viewpoints', '◉', '观点归纳']];
     else if (room && room.modeCode === 1) actions = [['merge', '⌘', '提问汇总'],['keywords','✳','讲座词云']];
+    if (room) actions.push(['tools', '+', 'AI 工具']);
     items.innerHTML = actions.map(([key, icon, label], i) =>
       `<button type="button" class="ai-orbit-item ai-orbit-item-${i + 1}" data-ai-action="${key}"><b>${icon}</b><span>${label}</span></button>`).join('');
   }
 
-  let busy = false;
+  let busy = false, v3;
   const menu = (open) => { orbit.classList.toggle('open', open); toggle.setAttribute('aria-expanded', String(open)); };
   const show = (head, desc, html) => { title.textContent = head; subtitle.textContent = desc; content.innerHTML = html; overlay.hidden = false; close.focus(); };
-  const hide = () => { overlay.hidden = true; toggle.focus(); };
+  const hide = () => { v3?.cancel(); overlay.hidden = true; toggle.focus(); };
   const note = (data) => (data && data.degraded)
     ? '<p class="ai-degraded">AI 模型未配置，当前展示规则整理结果，仅供参考。</p>'
     : '<p class="ai-degraded">AI 整理结果仅供参考，请结合原回答判断。</p>';
@@ -60,9 +61,13 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     throw new Error('任务仍在处理中，请稍后重新打开此功能查看。');
   }
 
+  v3 = window.setupAiV3?.({ api, getContext, show, content });
+
   async function execute(action) {
     const ctx = getContext();
     menu(false);
+    if (action === 'tools') { await v3?.open(); return; }
+    v3?.cancel();
     if (action === 'safety') {
       show('提交时自动检测', '学生提交回答或提问时，后端会先进行敏感词检测。',
         '<div class="ai-help-card"><strong>命中敏感词</strong><p>内容不会发布，请修改后重试。</p></div>' +
@@ -93,7 +98,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
         subtitle.textContent = '当前题目 · 全部学生回答';
         const viewpoints = (data && data.viewpoints) || [];
         content.innerHTML = note(data) + (viewpoints.length
-          ? `<div class="ai-viewpoints">${viewpoints.map((v, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><p>${esc(v.content)}</p><span class="ai-view-count">${esc(v.count)} 条回答</span></article>`).join('')}</div>`
+          ? `<div class="ai-viewpoints">${viewpoints.map((v, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><div><p>${esc(v.content)}</p>${v.representative_answer ? `<small>代表回答：${esc(v.representative_answer)}</small>` : ''}${v.answer_indexes?.length ? `<small>回答编号：${v.answer_indexes.map(esc).join('、')}</small>` : ''}</div><span class="ai-view-count">${esc(v.count)} 条回答</span></article>`).join('')}</div>`
           : '<p>暂无可归纳的观点。</p>');
       } else {
         const questions = ctx.questions.map((q) => q.content);
@@ -102,7 +107,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
         subtitle.textContent = '本讲座 · 全部学生提问';
         const groups = (data && data.groups) || (data && data.merged ? [data] : []);
         content.innerHTML = note(data) + (groups.length
-          ? `<div class="ai-groups">${groups.map((g, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><h3>${esc(g.merged)}</h3><span class="ai-view-count">${esc(g.original_count)} 个原问题</span><ul>${(g.originals || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>`).join('')}</div>`
+          ? `<div class="ai-groups">${groups.map((g, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><h3>${esc(g.merged)}</h3>${g.suggested_action ? `<p>${esc(g.suggested_action)}</p>` : ''}<span class="ai-view-count">${esc(g.original_count)} 个原问题</span><ul>${(g.originals || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>`).join('')}</div>`
           : '<p>当前课堂还没有可整理的问题。</p>');
       }
     } catch (e) {
@@ -131,8 +136,10 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
   return {
     update() {
       const { room } = getContext();
+      v3?.cancel();
+      overlay.hidden = true;
       renderItems(room);
-      orbit.hidden = !room || (isTeacher() && room.modeCode === 2);
+      orbit.hidden = !room;
       menu(false);
     },
   };

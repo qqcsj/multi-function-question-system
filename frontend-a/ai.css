@@ -50,3 +50,12 @@
   .ai-result-panel { max-height: 85vh; }
   .ai-viewpoints article { align-items: flex-start; flex-wrap: wrap; }
 }
+
+/* Additional business forms stay inside the existing assistant panel. */
+#ai-result-content form { display: grid; gap: 12px; margin: 20px 0; }
+#ai-result-content details { margin-top: 18px; }
+#ai-result-content summary { cursor: pointer; }
+#ai-result-content small { overflow-wrap: anywhere; }
+.ai-v3-documents small { display: block; margin: 6px 0; }
+.ai-v3-answer-text, #ai-v3-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+#ai-v3-search-results article, #ai-v3-activity-result article { margin: 10px 0; }

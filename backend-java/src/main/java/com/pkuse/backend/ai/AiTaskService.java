@@ -67,7 +67,7 @@ public class AiTaskService {
               .lockById(roomId)
               .orElseThrow(
                   () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
-          access.owner(roomId, user);
+          var room = access.owner(roomId, user);
           checkCapacity(user);
           String action = request.action();
           if (action == null || !List.of("keywords", "viewpoints", "merge").contains(action))
@@ -80,7 +80,7 @@ public class AiTaskService {
                 messages.findByRoomIdAndTypeCodeOrderByIdAsc(roomId, 2).stream()
                     .map(Message::getContent)
                     .toList();
-            body = Map.of("questions", texts);
+            body = Map.of("questions", texts, "mode", AiRoomScope.mode(room));
           } else {
             Message q =
                 messages
@@ -96,12 +96,19 @@ public class AiTaskService {
                     .stream()
                     .map(Message::getContent)
                     .toList();
-            body = Map.of("question", q.getContent(), "answers", texts);
+            body =
+                Map.of(
+                    "question", q.getContent(), "answers", texts, "mode", AiRoomScope.mode(room));
           }
           if (texts.isEmpty() || ("merge".equals(action) && texts.size() < 2))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "not enough input");
-          if (texts.size() > 1000) bad("at most 1000 input messages per task");
-          if ("keywords".equals(action)) body = Map.of("texts", texts, "top_n", 30);
+          int limit = "keywords".equals(action) ? 500 : 100;
+          if (texts.size() > limit)
+            bad("AI input exceeds " + limit + " messages; narrow the question scope");
+          if (texts.stream().mapToInt(String::length).sum() > 40000)
+            bad("AI input exceeds 40000 characters; narrow the question scope");
+          if ("keywords".equals(action))
+            body = Map.of("texts", texts, "top_n", 30, "mode", AiRoomScope.mode(room));
           AiTask task =
               tasks.saveAndFlush(new AiTask(roomId, user, action, json.writeValueAsString(body)));
           return view(task);
@@ -187,7 +194,10 @@ public class AiTaskService {
             default -> "questions/merge";
           };
       var response =
-          client.post("api/v1/" + path, task.getRequestBody().getBytes(StandardCharsets.UTF_8));
+          client.post(
+              "api/v1/" + path,
+              task.getRequestBody().getBytes(StandardCharsets.UTF_8),
+              "room:" + task.getRoomId());
       if (response.getStatusCode().is2xxSuccessful()) {
         if (response.getBody() == null) throw new IllegalStateException("empty AI result");
         if (!json.readTree(response.getBody()).isObject())
