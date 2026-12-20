@@ -24,7 +24,7 @@ from app.models import (
     WordCloudRequest, WordCloudResponse,
 )
 from app.services.jobs import JobManager, JobQueueFull
-from app.services.knowledge import KnowledgeError, KnowledgeStore, parse_file
+from app.services.knowledge import KnowledgeError, KnowledgeStore
 from app.services.llm_tasks import (
     ACTIVITY_SYSTEM_PROMPT, MERGE_SYSTEM_PROMPT, MODERATION_SYSTEM_PROMPT,
     QA_STREAM_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, SUMMARIZE_SYSTEM_PROMPT, TASK_GUARD,
@@ -35,6 +35,7 @@ from app.services.llm_tasks import (
 from app.services.security import SecurityMiddleware, redact_text
 from app.services.sensitive import SensitiveWordFilter, load_lines, load_rules
 from app.services.wordcloud import WordCloudExtractor
+from app.services.visual_ingestion import IMAGE_EXTENSIONS, ingest_file
 
 VERSION = "2.0.0"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s - %(message)s")
@@ -111,7 +112,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @application.exception_handler(LLMError)
     async def model_error(request, exc):
         status = 413 if exc.code == "context_too_large" else 504 if exc.code == "llm_timeout" else 503 if exc.code in {
-            "llm_busy", "llm_circuit_open", "llm_rate_limited", "llm_not_configured"} else 502
+            "llm_busy", "llm_circuit_open", "llm_rate_limited", "llm_not_configured", "vision_not_configured"} else 502
         return JSONResponse({"error": {"code": exc.code, "request_id": request.state.request_id}}, status_code=status)
 
     @application.exception_handler(KnowledgeError)
@@ -294,10 +295,11 @@ def create_app(config: Settings | None = None) -> FastAPI:
                           "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}})
     async def upload_file(request: Request, filename: str = Query(min_length=1, max_length=200),
                           title: str | None = Query(default=None, min_length=1, max_length=200),
-                          document_id: str | None = Query(default=None, max_length=100)):
+                          document_id: str | None = Query(default=None, max_length=100),
+                          recognition_mode: str = Query(default="auto", pattern="^(auto|text_only|vision)$")):
         scope_id = scope_of(request)
-        if not filename.lower().endswith((".txt", ".pdf", ".pptx")):
-            raise KnowledgeError("仅支持 .txt、.pdf 和 .pptx")
+        if not filename.lower().endswith((".txt", ".pdf", ".pptx", *IMAGE_EXTENSIONS)):
+            raise KnowledgeError("仅支持 .txt、.pdf、.pptx 和常见图片")
         if document_id and not await asyncio.to_thread(store.get, scope_id, document_id):
             raise HTTPException(404, "document_not_found")
         content = await request.body()
@@ -305,8 +307,8 @@ def create_app(config: Settings | None = None) -> FastAPI:
             raise KnowledgeError("文件不能为空")
 
         async def import_file():
-            pages, warnings = await asyncio.to_thread(parse_file, filename, content)
-            return await asyncio.to_thread(store.put, scope_id, title or filename, pages, warnings, document_id)
+            return await ingest_file(filename, content, recognition_mode, scope_id,
+                                     title or filename, document_id, store, llm)
         return jobs.submit(scope_id, "document_import", import_file)
 
     @application.get("/api/v1/knowledge/documents", tags=["知识库"])
@@ -319,6 +321,13 @@ def create_app(config: Settings | None = None) -> FastAPI:
         if not document:
             raise HTTPException(404, "document_not_found")
         return document
+
+    @application.get("/api/v1/knowledge/documents/{document_id}/visual-elements", tags=["知识库"])
+    async def visual_elements(document_id: str, request: Request):
+        scope_id = scope_of(request)
+        if not await asyncio.to_thread(store.get, scope_id, document_id):
+            raise HTTPException(404, "document_not_found")
+        return {"elements": await asyncio.to_thread(store.visuals, scope_id, document_id)}
 
     @application.delete("/api/v1/knowledge/documents/{document_id}", tags=["知识库"])
     async def delete_document(document_id: str, request: Request):

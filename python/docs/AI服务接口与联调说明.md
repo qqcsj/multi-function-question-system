@@ -33,6 +33,7 @@ Java 负责用户登录、角色与课程/活动权限、原始业务记录、�
 | GET / PUT / DELETE | `/api/v1/knowledge/documents/{id}` | 查询元信息、替换文本、删除资料。 |
 | POST | `/api/v1/knowledge/files` | 导入或替换文件，返回 202 和后台任务。 |
 | POST | `/api/v1/knowledge/search` | 检索当前范围资料，返回页码与摘录。 |
+| GET | `/api/v1/knowledge/documents/{id}/visual-elements` | 查询当前范围资料的图表等视觉结构化元素。 |
 | GET | `/api/v1/knowledge/audit` | 当前范围最近 100 条审计动作。 |
 | POST | `/api/v1/activities/analyze` | 同步活动总结与讨论洞察。 |
 | POST | `/api/v1/activities/jobs` | 提交后台活动分析，返回 202。 |
@@ -104,11 +105,13 @@ X-Service-Key: 后端配置的服务密钥
 X-Scope-ID: lecture:18
 ```
 
-查询参数须由 HTTP 客户端正确编码。更新已有文件时再提供 `document_id`；任务成功后整体替换内容和索引。文件解析失败时保留旧版资料。
+查询参数须由 HTTP 客户端正确编码。更新已有文件时再提供 `document_id`；任务成功后整体替换内容和索引。文件解析失败时保留旧版资料。`recognition_mode` 可选：`auto`（默认，检测有图片/图形的页面）、`text_only`（只提取原生文字）、`vision`（全部页面交给视觉模型；TXT 不适用）。
 
-支持 UTF-8 TXT、文字型 PDF 和 PPTX，保留页码，PPTX 提取文字及表格。分组形状中的文本可提取。图片、扫描、图表、公式、动画、视频和讲者备注没有视觉理解能力，导入结果会提示相应限制；整份无可用文本时失败。当前未接入 OCR 或多模态模型。
+支持 UTF-8 TXT、PDF、PPTX、PNG、JPG/JPEG 和 WebP。原生文字与表格继续本地提取；扫描 PDF、图片、PPTX 图表或视觉形状由单独配置的多模态模型按页识别。PPTX 的视觉页需在服务机安装 LibreOffice，缺失时任务返回 `vision_renderer_unavailable`。模型未配置而文件需要视觉处理时任务返回 `vision_not_configured`。页面识别结果必须通过结构校验后才写入索引；模型失败或结果非法时任务失败，替换文档的旧版本保持不变。图片识别只保留识别文字与结构化结果，不永久保存原始图片或页面预览。
 
-默认文件请求上限 8 MiB、200 页、提取文本 200000 字符。PPTX 另有限制解压大小和内部文件数量。每个范围最多 100 份资料、200 万字符。文件只在处理时保留于内存，数据库保存脱敏文本、检索索引和元信息。
+默认文件请求上限 8 MiB、200 页、提取/识别文本 200000 字符；视觉处理页数上限由 `VISION_MAX_PAGES` 控制（默认 40）。PPTX 另有限制解压大小和内部文件数量。每个范围最多 100 份资料、200 万字符。文件只在处理时保留于内存或短暂的转换临时目录，数据库保存脱敏文字、视觉元素结构、检索索引和元信息。视觉页面图片会发送至配置的模型服务。
+
+`GET /api/v1/knowledge/documents/{id}/visual-elements` 返回当前范围该资料的视觉元素、页码、类型与结构化字段。`/knowledge/search` 和 `/qa/answer` 的来源可包含 `content_type`（如 `chart`）与 `visual_element_id`，仍使用原有 `S1` 等引用编号；引用编号校验不等于语义事实核验。对无法辨认的图表数值应保留不确定说明，不作为确切数据引用。
 
 检索请求示例：
 

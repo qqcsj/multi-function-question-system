@@ -54,10 +54,18 @@ class Settings:
     job_max_pending: int = 32
     job_workers: int = 2
     job_retention_seconds: int = 86400
+    vision_api_key: str = ""
+    vision_base_url: str = ""
+    vision_model: str = ""
+    vision_max_pages: int = 40
 
     @property
     def llm_configured(self) -> bool:
         return bool(self.llm_api_key and self.llm_base_url and self.llm_model)
+
+    @property
+    def vision_configured(self) -> bool:
+        return bool(self.vision_api_key and self.vision_base_url and self.vision_model)
 
 
 def load_settings() -> Settings:
@@ -102,6 +110,10 @@ def load_settings() -> Settings:
         job_max_pending=positive("JOB_MAX_PENDING", "32"),
         job_workers=positive("JOB_WORKERS", "2"),
         job_retention_seconds=positive("JOB_RETENTION_SECONDS", "86400"),
+        vision_api_key=os.getenv("VISION_API_KEY", "").strip(),
+        vision_base_url=os.getenv("VISION_BASE_URL", "").strip().rstrip("/"),
+        vision_model=os.getenv("VISION_MODEL", "").strip(),
+        vision_max_pages=positive("VISION_MAX_PAGES", "40"),
     )
     if result.environment not in {"development", "test", "production"}:
         raise ValueError("APP_ENV 必须为 development/test/production")
@@ -109,6 +121,8 @@ def load_settings() -> Settings:
         raise ValueError("生产环境 SERVICE_API_KEY 至少需要 32 个字符")
     if result.llm_base_url and not result.llm_base_url.startswith(("https://", "http://")):
         raise ValueError("LLM_BASE_URL 必须为 HTTP(S) 地址")
+    if result.vision_base_url and not result.vision_base_url.startswith(("https://", "http://")):
+        raise ValueError("VISION_BASE_URL 必须为 HTTP(S) 地址")
     if result.llm_max_retries > 3:
         raise ValueError("LLM_MAX_RETRIES 不能大于 3")
     return result
