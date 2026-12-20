@@ -1,0 +1,427 @@
+/* ==========================================================================
+   问间 · 黑板风统一主题（仅样式层，不修改任何功能逻辑）
+   加载顺序：放在 board.css 之后
+   ========================================================================== */
+
+/* ---------- 1. 全局纸张质感 ---------- */
+body {
+  background:
+    radial-gradient(circle at 12% 6%, rgba(255, 255, 255, .65), transparent 42%),
+    radial-gradient(circle at 88% 94%, rgba(120, 100, 60, .06), transparent 46%),
+    var(--paper);
+}
+.brand-symbol {
+  background: linear-gradient(145deg, #214c41, #132e27);
+  border: 1px solid rgba(243, 239, 226, .18);
+}
+
+/* ---------- 2. 黑板：木框 + 粉笔槽 ---------- */
+.chalkboard {
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, .07), transparent 55%),
+    radial-gradient(ellipse at 85% 100%, rgba(242, 217, 141, .07), transparent 50%),
+    linear-gradient(150deg, #20483e, #16332c 55%, #102620);
+}
+.class-board,
+.lecture-board {
+  position: relative;
+  box-shadow:
+    0 0 0 8px #6f4a2b,
+    0 0 0 9px #4a2f1b,
+    0 18px 38px rgba(40, 28, 16, .24),
+    inset 0 1px 0 rgba(243, 239, 226, .1);
+}
+/* 粉笔槽 */
+.class-board::after,
+.lecture-board::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -14px;
+  height: 7px;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(#e2d3b4, #b9a480);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, .3);
+  pointer-events: none;
+}
+/* 全屏投屏时收起木框与粉笔槽 */
+.chalkboard:fullscreen { box-shadow: none; border-radius: 0; }
+.chalkboard:fullscreen::after { display: none; }
+
+/* 登录页左侧黑板：真实木质边框 + 底部粉笔槽，随屏幕宽度缩放 */
+:root {
+  --wood-frame: clamp(8px, 1vw, 14px);
+  --chalk-dim: #cfd8c9;
+}
+.signin-board {
+  position: relative;
+  margin: clamp(8px, 1.2vw, 16px);
+  border: var(--wood-frame) solid #6f4a2b;
+  border-radius: clamp(10px, 1.4vw, 18px);
+  min-height: 0;
+  background-clip: padding-box;
+  box-shadow:
+    inset 0 0 0 1px #4a2f1b,
+    0 14px 34px rgba(40, 28, 16, .22);
+}
+.signin-board::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 2px;
+  height: clamp(6px, .8vw, 10px);
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(#e6d8bb, #bda983);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .5);
+  pointer-events: none;
+  z-index: 2;
+}
+/* 矮屏（如 1024×768）自动收紧，保证木框和粉笔槽完整可见 */
+@media (max-height: 860px) {
+  .signin-board { padding-top: 16px; padding-bottom: 26px; }
+  .signin-board .signin-example { padding: 14px 0; }
+  .signin-example h2 { margin: 8px 0 14px; }
+  .signin-example article + article { margin-top: 10px; }
+  .signin-slogan { font-size: clamp(26px, 2.6vw, 36px); }
+  .signin-sub { margin-top: 8px; }
+  .feature-row { margin-top: 12px; }
+}
+@media (max-height: 800px) {
+  .signin-board { padding-top: 12px; padding-bottom: 30px; }
+  .signin-board .signin-example { padding: 8px 0; }
+  .signin-example h2 { font-size: clamp(22px, 2.4vw, 28px); margin: 6px 0 10px; }
+  .signin-example article:nth-of-type(3) { display: none; }
+  .signin-slogan { font-size: clamp(24px, 2.4vw, 32px); }
+  .signin-sub { margin-top: 6px; }
+  .feature-row { margin-top: 10px; }
+  .feature { padding: 3px 10px; font-size: 12px; }
+}
+
+/* 黑板辅助文字统一粉笔字 */
+.board-question small,
+.board-question p,
+.board-footer,
+.wall-empty,
+.lecture-empty p,
+.danmaku-empty,
+.chalkboard .helper {
+  font-family: var(--chalk-font);
+}
+
+/* ---------- 3. 状态胶囊 ---------- */
+.room-status {
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.room-status::before { vertical-align: 1px; }
+.room-status[data-state="0"] { background: #fdf3e3; color: #a3681f; border-color: #f0d8ae; }
+.room-status[data-state="0"]::before { background: #d99a2b; }
+.room-status[data-state="1"] { background: #e7f1ea; color: #25624f; border-color: #bcd8c9; }
+.room-status[data-state="1"]::before { background: #2f8a68; }
+.room-status[data-state="2"] { background: #eeeee8; color: #6c756f; border-color: #d8d8cf; }
+.room-status[data-state="2"]::before { background: #8b948d; }
+
+/* ---------- 4. 首页：模式选择更像场景卡片 ---------- */
+.mode-options { gap: 10px; }
+.mode-options label {
+  padding: 13px 12px;
+  border-radius: 11px;
+  background: #fff;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.mode-options label:hover { border-color: #b9cfc2; }
+.mode-options label:has(:checked) {
+  background: #eef6ef;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(47, 106, 87, .1);
+}
+.mode-options label strong { font-size: 1.05em; }
+.mode-options label small { line-height: 1.5; }
+.mode-options label:has(:checked) small { color: #3c6b58; }
+
+.home-columns .create-form > .primary {
+  min-height: 48px;
+  font-size: 1.05em;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.home-columns input[name="code"] {
+  border-width: 1.5px;
+  border-color: #c9d6cb;
+  background: #fcfdf9;
+  text-align: center;
+}
+.home-columns input[name="code"]:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(47, 106, 87, .14);
+}
+
+/* ---------- 5. 新增：使用步骤导引条 ---------- */
+.home-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.home-steps li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.home-steps li.is-current {
+  border-color: var(--green);
+  background: #eef6ef;
+  box-shadow: 0 0 0 3px rgba(47, 106, 87, .08);
+}
+.home-steps b {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--board);
+  color: var(--yellow);
+  font-family: var(--chalk-font);
+  font-size: 14px;
+  font-weight: 400;
+}
+.home-steps li.is-current b { background: var(--green); color: #fff; }
+.home-steps b:empty {
+  width: 10px;
+  height: 10px;
+  margin: 7px;
+  background: #c9d6cb;
+}
+.home-steps li.is-current b:empty { background: var(--green); }
+.home-steps strong { display: block; font-size: 13.5px; margin-bottom: 2px; }
+.home-steps span { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+/* ---------- 6. 新增：登录页标语与身份提示 ---------- */
+.signin-slogan {
+  margin: 18px 0 0;
+  font-family: var(--chalk-font);
+  font-size: clamp(30px, 3.2vw, 46px);
+  line-height: 1.3;
+  color: var(--chalk);
+}
+.signin-slogan em {
+  font-style: normal;
+  color: var(--yellow);
+  position: relative;
+  white-space: nowrap;
+}
+.signin-slogan em::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(242, 217, 141, .28);
+  filter: blur(1px);
+}
+.signin-sub {
+  margin: 12px 0 0;
+  font-family: var(--chalk-font);
+  font-size: clamp(15px, 1.3vw, 19px);
+  color: #cfd8c9;
+}
+.feature-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.feature {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border: 1px solid rgba(243, 239, 226, .28);
+  border-radius: 999px;
+  color: #cfd8c9;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.feature i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--yellow);
+  display: inline-block;
+}
+.role-hint {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid #e4e7dc;
+  border-radius: 10px;
+  background: #f6f7f1;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.role-hint::before {
+  content: "提示";
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green);
+  border: 1px solid #cfdcd3;
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 1.7;
+}
+
+/* ---------- 7. 空状态：直接告诉用户下一步 ---------- */
+.board-empty {
+  font-family: var(--chalk-font);
+  font-size: clamp(18px, 1.6vw, 24px);
+  line-height: 1.7;
+  color: var(--chalk);
+  padding: 18px 0;
+}
+.board-empty::before {
+  content: "✎";
+  display: block;
+  font-size: 1.6em;
+  color: rgba(242, 217, 141, .8);
+  margin-bottom: 6px;
+}
+.lecture-empty p {
+  font-size: clamp(18px, 1.6vw, 24px);
+  color: var(--chalk);
+}
+
+/* ---------- 8. 操作引导提示 ---------- */
+.answer-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.answer-steps span {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--muted);
+}
+.answer-steps .now {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+}
+.board-hint {
+  margin: 0;
+  font-family: var(--chalk-font);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--chalk-dim);
+}
+.gradebook-hint {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.panel-hint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.pts-label {
+  align-self: center;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.home-sub {
+  margin: -12px 0 20px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.home-board {
+  margin: 0 0 20px;
+  padding: 26px 30px;
+  border-radius: 14px;
+  color: var(--chalk);
+  box-shadow: 0 10px 28px rgba(16, 38, 32, .18);
+}
+.home-board-kicker {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .22em;
+  color: var(--yellow);
+}
+.home-board h1 {
+  margin: 4px 0 8px;
+  color: var(--chalk);
+  font-family: var(--chalk-font);
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 400;
+  letter-spacing: .02em;
+}
+.home-board .home-sub {
+  margin: 0;
+  font-family: var(--chalk-font);
+  font-size: clamp(15px, 1.3vw, 19px);
+  color: var(--chalk-dim);
+}
+.panel-purpose {
+  font-size: 11.5px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+
+/* ---------- 9. 回答墙：粉笔感 ---------- */
+.wall .answer {
+  border-radius: 0 10px 10px 0;
+  transition: background .15s ease, border-color .15s ease;
+}
+.wall .answer:hover { background: #fbfcf8; }
+.teacher-wall .answer { border-radius: 0 8px 8px 0; }
+.teacher-wall .answer:hover { background: rgba(243, 239, 226, .05); }
+
+/* ---------- 9. 响应式补充 ---------- */
+@media (max-width: 900px) {
+  .home-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 740px) {
+  .topbar { padding: 4px 12px; }
+  .signin-form { padding: 20px 14px; }
+  .signin-form > div { padding: 26px 20px 22px; }
+}
+@media (max-width: 620px) {
+  .home-steps { grid-template-columns: minmax(0, 1fr); }
+  .mode-options { grid-template-columns: minmax(0, 1fr); }
+  .home-board { padding: 20px 18px; }
+  .class-board::after,
+  .lecture-board::after { display: none; }
+  .class-board,
+  .lecture-board {
+    box-shadow: 0 0 0 5px #6f4a2b, 0 0 0 6px #4a2f1b, 0 12px 26px rgba(40, 28, 16, .22);
+  }
+}

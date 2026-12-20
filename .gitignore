@@ -1,1 +1,10 @@
 .vscode
+ai_service/__pycache__/
+.tools/
+classroom-work/
+frontend-a/__pycache__/
+/integration/team-backend/
+tests/*.png
+tests/*-result.json
+**/__pycache__/
+*.pyc

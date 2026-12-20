@@ -176,7 +176,7 @@ window.setupAiV3 = ({ api, getContext, show, content }) => {
       };
       try {
         if (!values.has('stream')) { render(await request(run, '/qa/answer', { method: 'POST', body, signal: attempt.signal })); return; }
-        const response = await request(run, '/qa/stream', { method: 'POST', body, raw: true,
+        const response = await request(run, '/qa/stream', { method: 'POST', body, raw: true, accept: 'text/event-stream',
           signal: attempt.signal });
         if (!response.ok) {
           const data = await response.json(); throw new Error(data.error?.code || data.error || '答疑服务暂不可用。');
