@@ -161,6 +161,8 @@ class Source(BaseModel):
     title: str
     page: int | None = None
     excerpt: str
+    content_type: str | None = None
+    visual_element_id: str | None = None
 
 
 class QAResponse(BaseModel):
