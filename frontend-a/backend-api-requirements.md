@@ -58,3 +58,4 @@
 - 点赞接口只把 `VoteCount` 返回给发起者，没有 WebSocket 事件同步给房间内其他成员。
   前端在讲座模式按 3 秒间隔拉取 `GET /api/questions/{id}/votes/count` 做降级。
 - 建议：点赞/取消点赞后向房间广播 `question_votes` 事件。
+

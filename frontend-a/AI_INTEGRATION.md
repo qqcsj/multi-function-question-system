@@ -1,8 +1,6 @@
 # 绿色课堂 AI 功能联调
 
-本说明记录 GitHub 中 `backend-b-ai-integration` 与 `ai_service_v2` 的 AI 接口方案。当前 `/` 已同步为 JWT 契约页面，AI 菜单由 `ai.js` 提供；`team.html` 保留本地 Cookie + CSRF 课堂页面，没有加载 `team-ai.js` 的浮动菜单。下表及接口清单是配套后端方案，不能据此认定当前页面已全部联调成功。
-
-当前 `team.html` 仅保留教师主动归纳入口，请求 `POST /api/questions/{questionId}/ai/viewpoints`。该旧入口与下方 `/api/ai/v1/…` 路径不同；后端不支持时页面会明确提示尚未提供接口。正式接入需统一路径、身份和响应格式。回答审核必须由 Java 实际执行，前端不能单独保证；失败信息沿用后端 `message`，AI 降级结果需标明。
+本分支只改 `frontend-a/`。使用绿色页面 `team.html`，不修改 `/` 和 `prototype/` 的原型。后端配套分支为 `backend-b-ai-integration`，Python 服务使用团队已有的 `ai_service_v2`。
 
 ## 功能与房间类型
 
