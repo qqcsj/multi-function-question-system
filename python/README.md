@@ -1,4 +1,4 @@
-# 多功能问答互动系统 · AI 服务 v3
+# 多功能问答互动系统 · AI 服务 v2
 
 面向课堂、讲座和讨论活动的 Python AI 服务。沿用 `app/`、`app/services/`、`tests/`、`data/` 和 `docs/` 目录，通过 Java 后端接入业务系统。兼容纯文本大模型，不依赖多模态能力。
 
@@ -23,10 +23,12 @@
 
 接口字段、请求示例、错误处理与部署边界见 [AI 服务接口与联调说明](docs/AI服务接口与联调说明.md)。逐项变更记录见 [CHANGELOG](docs/CHANGELOG.md)。
 
+课程交付文档： [需求规格说明书](docs/软件需求规格说明书.md) · [概要设计说明书](docs/概要设计说明书.md) · [测试说明与验收标准](docs/测试说明与验收标准.md)。
+
 ## 1. 使用 Conda 环境并安装依赖
 
 ```powershell
-cd D:\SE\multi-function-question-system\python
+cd D:\group-program\multi-function-question-system
 conda activate ai-env
 python -m pip install --no-user -r requirements.txt
 ```
@@ -121,7 +123,7 @@ http://ai-service:8000
 
 ## 6. 数据文件
 
-- `data/sensitive_words.txt`：敏感词，每行一个
+- `data/sensitive_rules.json`：分级敏感规则，包含类别、等级和处理动作；运行时仍使用本地 Trie 快速匹配
 - `data/stopwords.txt`：词云停用词，每行一个
 - `data/user_dict.txt`：jieba 自定义词典，格式与 jieba 用户词典一致
 

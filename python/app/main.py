@@ -33,14 +33,15 @@ from app.services.llm_tasks import (
     parse_question_groups, parse_qa, parse_viewpoints, qa_prompt, safe_json,
 )
 from app.services.security import SecurityMiddleware, redact_text
-from app.services.sensitive import SensitiveWordFilter, load_lines
+from app.services.sensitive import SensitiveWordFilter, load_lines, load_rules
 from app.services.wordcloud import WordCloudExtractor
 
 VERSION = "2.0.0"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s - %(message)s")
 logger = logging.getLogger("ai_service")
 llm_client = LLMClient(settings)
-sensitive_filter = SensitiveWordFilter(load_lines(settings.sensitive_word_file))
+sensitive_rules = load_rules(settings.sensitive_word_file)
+sensitive_filter = SensitiveWordFilter((rule["pattern"] for rule in sensitive_rules), sensitive_rules)
 wordcloud_extractor = WordCloudExtractor(load_lines(settings.stopword_file), settings.user_dict_file)
 
 
@@ -76,7 +77,8 @@ def create_app(config: Settings | None = None) -> FastAPI:
         dependencies=[Security(APIKeyHeader(name="X-Service-Key", auto_error=False)), Depends(scope_header)],
     )
     application.state.llm_client, application.state.store, application.state.jobs = llm, store, jobs
-    application.state.sensitive_filter = SensitiveWordFilter(load_lines(cfg.sensitive_word_file))
+    rules = load_rules(cfg.sensitive_word_file)
+    application.state.sensitive_filter = SensitiveWordFilter((rule["pattern"] for rule in rules), rules)
     application.add_middleware(SecurityMiddleware, settings=cfg)
     application.add_middleware(
         CORSMiddleware, allow_origins=cfg.cors_origins,
@@ -136,27 +138,35 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @application.post("/api/v1/sensitive/check", response_model=SensitiveCheckResponse, tags=["内容审核"])
     async def check_sensitive(body: SensitiveCheckRequest, request: Request):
         word_filter = sensitive_filter if cfg is settings else application.state.sensitive_filter
-        matched, replaced = word_filter.filter(body.text)
-        response = SensitiveCheckResponse(is_sensitive=bool(matched), matched=matched, replaced=replaced,
-                                           action="mask" if matched else "allow")
-        if body.use_llm:
+        analysis = word_filter.analyze(body.text)
+        # 本地基础判定：高危阻断；命中词遮罩标记；其余放行。
+        local_action = "block" if analysis.risk_level == "high" else ("mask" if analysis.matched else "allow")
+        response = SensitiveCheckResponse(
+            is_sensitive=bool(analysis.matched) or analysis.risk_level == "high",
+            matched=analysis.matched, replaced=analysis.replaced,
+            action=local_action,
+            categories=analysis.categories, risk_score=analysis.score,
+            risk_level=analysis.risk_level, need_llm=analysis.need_llm,
+            signals=analysis.signals,
+        )
+        should_use_llm = analysis.need_llm if body.use_llm is None else body.use_llm
+        if should_use_llm:
             def validate(raw):
                 return ModerationAnalysis.model_validate(extract_first_json(raw))
             try:
                 raw = await llm.chat(MODERATION_SYSTEM_PROMPT, safe_json({"text": body.text}),
                                      scope_id=request.state.scope_id, validator=validate, cache=True)
-                analysis = validate(raw)
-                # 模型不能撤销已经命中的本地遮罩。
-                response.action = analysis.action if analysis.action in {"review", "block"} else response.action
-                if analysis.action == "mask" and not matched:
-                    response.action = "review"
-                response.categories, response.reason = analysis.categories, redact_text(analysis.reason)
-                response.is_sensitive = bool(matched) or response.action != "allow"
+                moderation = validate(raw)
+                # 模型只给出 allow/block 二值决断；本地已命中的词属于硬证据，模型不得放行。
+                if moderation.action == "block":
+                    response.action = "block"
+                elif not analysis.matched:
+                    response.action = "allow"
+                response.categories, response.reason = moderation.categories, redact_text(moderation.reason)
+                response.is_sensitive = bool(analysis.matched) or response.action != "allow"
             except (LLMError, ValueError):
                 response.degraded = True
-                response.reason = "语义审核不可用，需人工复核"
-                if not matched:
-                    response.action = "review"
+                response.reason = "语义审核不可用，已按本地规则处理"
         return response
 
     @application.post("/api/v1/viewpoints/summarize", response_model=SummarizeResponse, tags=["观点归纳"])

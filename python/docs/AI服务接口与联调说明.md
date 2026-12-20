@@ -1,4 +1,4 @@
-# AI 服务 v3：接口与联调说明
+# AI 服务 v2：接口与联调说明
 
 ## 1. 使用范围与前置约定
 
@@ -44,7 +44,7 @@ Java 负责用户登录、角色与课程/活动权限、原始业务记录、�
 
 - 观点归纳保留 `content`、`count`，增加 `answer_indexes`、`representative_answer` 和 `kind`。代表回答由程序从真实输入选取；`kind` 为 `viewpoint` 或 `unrelated`。
 - 问题合并保留 `merged`、`original_count`、`originals`，增加 `question_indexes`、`category`、`priority`、`suggested_action`。类别为 `concept/practical/discussion/off_topic/other`，优先级为 `low/normal/high`。
-- 敏感检测增加可选 `use_llm`（默认 false）。返回 `action`（`allow/mask/review/block`）、`categories`、`reason`、`degraded`。模型不会撤销本地遮罩；无法定位替换位置的语义命中交由审核或拦截，不能把 `replaced` 单独当作安全结论。
+- 敏感检测支持 `use_llm`。不传时采用自动路由：本地规则先计算风险，只有 `suspicious` 内容自动调用模型；传 `false` 可强制仅本地检测，传 `true` 可强制调用模型。返回 `risk_score`、`risk_level`（`safe/suspicious/high`）、`need_llm`、`signals`、`action`、`categories`、`reason`、`degraded`。`action` 实际取值 `allow`（放行）、`mask`（命中词已遮罩）或 `block`（阻断）：本地高危直接 `block`，命中词遮罩 `mask`，`suspicious` 交由模型做 `allow`/`block` 二值决断。模型不会撤销本地已命中词的遮罩；不能把 `replaced` 单独当作安全结论。
 - 词云增加可选 `interpret`（默认 false）和 `mode`，返回 `interpretation` 与 `degraded`。基础词频仍由本地算法计算。
 - 批量文本每条最多 5000 字符，总计最多 40000 字符；空白条目直接返回 422，避免删除空白后导致编号错位。回答最多 100 条，合并问题 2～100 条，词云文本最多 500 条。
 
@@ -162,7 +162,7 @@ X-Scope-ID: lecture:18
 | 模型未配置、繁忙、限流或熔断 | HTTP 503。 |
 | 模型鉴权失败、响应格式异常、引用不合法、输出截断 | HTTP 502。 |
 
-新功能无法可靠生成内容时明确失败，不虚构答案或报告。观点归纳、问题合并保留可识别的本地降级结果；词云主题解读失败时基础词云仍可用。语义审核失败时提示人工复核。
+新功能无法可靠生成内容时明确失败，不虚构答案或报告。观点归纳、问题合并保留可识别的本地降级结果；词云主题解读失败时基础词云仍可用。语义审核失败时按本地规则处理并标记 `degraded=true`。
 
 ## 8. 部署与调优
 
