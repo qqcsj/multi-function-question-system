@@ -46,7 +46,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.getByLabel('密码', { exact: true }).fill(password);
     await page.locator('[name=role][value=' + role + ']').check();
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '加入房间', exact: true }).click();
+    await page.locator('form[data-form=join] button').click();
     await page.locator('.room-name').waitFor();
     return page;
   }

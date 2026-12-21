@@ -57,7 +57,7 @@ const until = async (check, description, timeout = 15000) => {
     await page.getByLabel('密码', { exact: true }).fill(password);
     await page.locator('[name=role][value=' + role + ']').check();
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '加入房间', exact: true }).click();
+    await page.locator('form[data-form=join] button').click();
     await page.locator('.room-name').waitFor();
     return page;
   }
@@ -95,9 +95,14 @@ const until = async (check, description, timeout = 15000) => {
     await teacher.locator('#dialog-submit').click();
     await until(() => teacher.locator('[data-action=delete-score]').count().then(n => n === 2), 'score removed');
     await teacher.locator('.room-toolbar [data-action=view-class]').click();
+    await teacher.locator('.question-link').filter({ hasText: q1.content }).click();
     await teacher.getByRole('button', { name: '展开 AI 助教功能', exact: true }).click();
     await teacher.getByRole('button', { name: /课堂关键词/ }).click();
-    await teacher.locator('.ai-cloud').waitFor({ timeout: 45000 });
+    await until(async () => {
+      const error = teacher.locator('#ai-result-content .ai-error');
+      if (await error.isVisible()) throw new Error(await error.innerText());
+      return teacher.locator('.ai-cloud').isVisible();
+    }, 'classroom keywords', 45000);
     await teacher.locator('#ai-result-close').click();
     await student.reload();
     await student.locator('.room-name').waitFor();

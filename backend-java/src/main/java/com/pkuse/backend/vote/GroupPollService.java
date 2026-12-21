@@ -81,7 +81,7 @@ public class GroupPollService {
                 request.maxChoices(),
                 request.closesAt()));
     changed(roomId);
-    return view(poll, user);
+    return view(poll, user, false);
   }
 
   @Transactional
@@ -101,7 +101,7 @@ public class GroupPollService {
         request.maxChoices(),
         request.closesAt());
     changed(roomId);
-    return view(poll, user);
+    return view(poll, user, false);
   }
 
   private Room editableRoom(Long roomId, String user) {
@@ -109,16 +109,17 @@ public class GroupPollService {
         .lockById(roomId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "room not found"));
     Room room = access.owner(roomId, user);
-    if (room.getStateCode() == 2
-        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now())))
+    if (endedOrExpired(room))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "room ended or expired");
     return room;
   }
 
   @Transactional(readOnly = true)
   public List<PollView> list(Long roomId, String user) {
-    access.member(roomId, user);
-    return polls.findByRoomIdOrderByIdDesc(roomId).stream().map(p -> view(p, user)).toList();
+    boolean roomClosed = endedOrExpired(access.member(roomId, user));
+    return polls.findByRoomIdOrderByIdDesc(roomId).stream()
+        .map(poll -> view(poll, user, roomClosed))
+        .toList();
   }
 
   @Transactional
@@ -140,7 +141,7 @@ public class GroupPollService {
     ballot.select(choices);
     ballots.saveAndFlush(ballot);
     changed(roomId);
-    return view(poll, user);
+    return view(poll, user, false);
   }
 
   @Transactional
@@ -149,7 +150,7 @@ public class GroupPollService {
     access.owner(roomId, user);
     poll.close();
     changed(roomId);
-    return view(poll, user);
+    return view(poll, user, false);
   }
 
   private GroupPoll locked(Long roomId, Long id) {
@@ -159,11 +160,16 @@ public class GroupPollService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "poll not found"));
   }
 
+  private static boolean endedOrExpired(Room room) {
+    return room.getStateCode() == 2
+        || (room.getEndAt() != null && !room.getEndAt().isAfter(Instant.now()));
+  }
+
   private boolean closed(GroupPoll p) {
     return p.isClosed() || (p.getClosesAt() != null && !p.getClosesAt().isAfter(Instant.now()));
   }
 
-  private PollView view(GroupPoll p, String user) {
+  private PollView view(GroupPoll p, String user, boolean roomClosed) {
     long[] counts = new long[p.getOptions().size()];
     Set<Integer> selected = Set.of();
     for (PollBallot ballot : ballots.findByPollId(p.getId())) {
@@ -185,7 +191,7 @@ public class GroupPollService {
         p.getQuestion(),
         p.getMaxChoices(),
         p.getClosesAt(),
-        closed(p),
+        roomClosed || closed(p),
         options,
         ranking,
         selected);
