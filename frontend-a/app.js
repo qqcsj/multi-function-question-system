@@ -628,9 +628,14 @@ function scoresSection() {
     <header><div><h1>成绩册</h1><div class="course-settings">
       <label class="field">课程班 ID<input id="course-id" value="${esc(state.courseId)}" maxlength="64"></label>
       <button data-action="save-course">保存</button>
-    </div></div><button data-action="export">导出 CSV</button></header>
-    <p class="gradebook-hint">汇总本课程各课堂的加分记录，确认无误后可导出 CSV。</p>
+    </div></div><div class="actions"><button data-action="export-lesson">导出本节课 Excel</button><button data-action="export-excel">导出整学期 Excel</button><button data-action="export">导出 CSV</button></div></header>
+    <p class="gradebook-hint">汇总本课程各课堂的加分记录，确认无误后可按本节课或整学期导出。</p>
     ${rosterError.value ? '<p class="error" role="status">部分题目的回答加载失败，请重新打开成绩册。</p>' : ''}
+    <details class="batch-tools"><summary>批量加分</summary><form data-form="batch-score">
+      <label><input type="checkbox" data-action="select-all-answers">全选未评分回答</label>
+      ${qs.flatMap(q => answerRows(q.id)).filter(a => !state.scores[String(a.id)]).map(a => `<label><input type="checkbox" name="answerId" value="${a.id}">${esc(a.displayName || a.username || '同学')} · ${esc(a.content.slice(0,60))}</label>`).join('') || '<p>没有待评分回答。</p>'}
+      <label>统一分值<input name="points" type="number" min="1" max="10" value="2" required></label><button>提交批量加分</button>
+    </form></details>
     <div class="gradebook-columns">
       <div class="gradebook-table" tabindex="0" role="region" aria-label="学生成绩">
         <table><thead><tr><th scope="col">学生</th>${qs.map((q,i) => `<th scope="col" title="${esc(q.content)}">第 ${i+1} 题</th>`).join('')}<th scope="col">总分</th></tr></thead>
@@ -646,7 +651,7 @@ function scoresSection() {
       <aside><h2>加分记录</h2>${records.slice().sort((a,b) => new Date(b.awardedAt) - new Date(a.awardedAt)).map(record => {
         const index = qs.findIndex(q => String(q.id) === String(record.questionId));
         return `<div class="grade-record"><div><strong>${esc(students.get(record.studentId)?.name || record.studentId)}</strong>
-          <small>${index >= 0 ? `第 ${index+1} 题` : ''} ${time(record.awardedAt)}</small></div><span class="grade-points">+${esc(record.points)}</span></div>`;
+          <small>${index >= 0 ? `第 ${index+1} 题` : ''} ${time(record.awardedAt)}</small></div><span class="grade-points">+${esc(record.points)}</span><div class="actions"><button data-action="edit-score" data-answer="${esc(record.answerId)}" data-points="${record.points}">改分</button><button data-action="delete-score" data-id="${record.id}">删除</button></div></div>`;
       }).join('') || '<p class="helper">暂无加分记录</p>'}</aside>
     </div>
   </section>`;
@@ -725,6 +730,7 @@ async function loadScores() {
     if(state.room!==room || state.courseId!==course) return;
     state.totals = totals;
     scoreRecords.value = records;
+    state.scoreRecords = records;
     state.scores = Object.fromEntries(records.filter(r=>String(r.roomId)===String(room.id)).map(r=>[r.answerId,r.points]));
   } catch (err) { toast('读取成绩失败：'+err.message); }
 }
@@ -1007,6 +1013,43 @@ document.addEventListener('click', async (e) => {
   const actionEl = e.target.closest('[data-action]');
   if (actionEl) {
     const a = actionEl.dataset.action;
+    if (a === 'select-all-answers') {
+      document.querySelectorAll('[name=answerId]').forEach(input => { input.checked = actionEl.checked; });
+      return;
+    }
+    if (a === 'export-excel' || a === 'export-lesson') {
+      actionEl.disabled = true;
+      try {
+        if (a === 'export-excel' && !state.room.courseId) {
+          toast('本房间未关联课程班 ID，请使用本节课导出。整学期汇总需在创建课堂时共用课程班 ID。');
+          return;
+        }
+        const lesson = a === 'export-lesson';
+        const path = '/api/courses/' + encodeURIComponent(state.courseId) + '/scores/'
+          + (lesson ? 'rooms/' + state.room.id + '/' : '') + 'export.xlsx';
+        const label = lesson ? state.room.name + '_本节课成绩' : state.courseId + '_学期成绩';
+        await downloadBackendFile(api, path, label.replace(/[\\/:*?"<>|]/g, '_') + '.xlsx');
+      } catch (error) { toast(error.message); }
+      finally { actionEl.disabled = false; }
+      return;
+    }
+    if (a === 'edit-score') {
+      openDialog('修改分数', field('分值（1–10）', 'points', '', 'number', `min="1" max="10" value="${actionEl.dataset.points}" required`), async form => {
+        await api('/api/answers/' + actionEl.dataset.answer + '/score', {
+          method: 'PUT', body: { courseId: state.courseId, points: Number(form.get('points')) }
+        });
+        await loadScores();
+      }, '保存');
+      return;
+    }
+    if (a === 'delete-score') {
+      openDialog('删除加分记录？', '<p>累计分会同步扣除这条记录的分值。</p>', async () => {
+        await api('/api/scores/' + actionEl.dataset.id, { method: 'DELETE' });
+        await loadScores();
+      }, '删除');
+      return;
+    }
+
     if (a === 'logout') return confirmLogout();
     if(a === 'edit-profile') return editProfile();
     if (a === 'project') {
@@ -1062,6 +1105,14 @@ document.addEventListener('submit', async (e) => {
   const form = e.target;
   if (form.id === 'auth-form' || form.id === 'dialog-form') return; // 各自处理
   e.preventDefault();
+  if (form.dataset.form === 'batch-score') {
+    const data = new FormData(form); const button=form.querySelector('button'); button.disabled=true;
+    try {
+      const results=await api('/api/scores/batch',{method:'POST',body:{courseId:state.courseId,answerIds:data.getAll('answerId').map(Number),points:Number(data.get('points'))}});
+      await loadScores();
+      openDialog('批量加分结果',results.map(item=>'<p>'+esc(item.answerId)+' · '+esc(item.status)+' · '+esc(item.message)+'</p>').join(''),async()=>{},'完成');
+    } catch(error) {toast(error.message);} finally {button.disabled=false;}return;
+  }
   if (form.dataset.form === 'create') {
     try { await createRoom(new FormData(form)); } catch (err) { toast(err.message); }
     return;
@@ -1148,14 +1199,14 @@ function showInvitation() {
 }
 const activeQuestion = Vue.computed(()=>questions().find(q=>String(q.id)===String(state.questionId)) || questions().at(-1));
 const workspace = Vue.createApp({
-  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience, DiscussionPanel },
+  components: { WorkspaceHome, SignIn, AnswerWall, LectureStage, LectureAudience, DiscussionPanel, GroupPolls, RoomHistory },
   setup() {
     const canGrade = Vue.computed(() => isTeacher() && state.room?.modeCode === 0);
     const canProject = Vue.computed(() => isTeacher() && state.room?.modeCode < 2);
     const visibleAnswers = Vue.computed(() => activeQuestion.value
       ? answers(activeQuestion.value.id).filter(a => isTeacher() || state.settings.visible || state.ownAnswerIds.has(String(a.id)))
       : []);
-    return { state, roomView, labels: STATES, modes: MODES, recentRooms, auth, restoreRoom,
+    return { api, state, roomView, labels: STATES, modes: MODES, recentRooms, auth, restoreRoom,
       q: activeQuestion, questions, answerRows, visibleAnswers, isTeacher, canGrade, canProject,
        selectQuestion, questionCard, answerForm, teacherControls, scoresSection,
        lectureQuestions, roomEnded, scoreAnswer, sendMessage, vote, clearUnread, hasUnreadAnswers };
@@ -1234,10 +1285,11 @@ const workspace = Vue.createApp({
         <aside class="room-side"><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></aside>
       </div>
       <div v-else class="work-grid">
-        <div><section class="chalkboard class-board"><div class="board-question"><small>小组讨论</small><h2>{{state.room.name}}</h2></div>
+        <div><group-polls :state="state" :api="api"/><section class="chalkboard class-board"><div class="board-question"><small>小组讨论</small><h2>{{state.room.name}}</h2></div>
           <p>在讨论区向组员发送消息。</p></section></div>
         <div><div v-if="isTeacher()" v-html="teacherControls(state.settings)"></div><discussion-panel/></div>
       </div>
+      <room-history v-if="state.room.username===state.username" :state="state" :api="api"/>
     </div>`,
   updated() { restoreAnswerDraft(); }
 });

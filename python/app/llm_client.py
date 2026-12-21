@@ -83,6 +83,8 @@ class LLMClient:
     def _status_error(status):
         if status in {401, 403}:
             return "llm_auth_failed"
+        if status == 402:
+            return "llm_insufficient_balance"
         if status == 429:
             return "llm_rate_limited"
         if status >= 500:

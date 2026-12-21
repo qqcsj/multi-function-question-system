@@ -90,7 +90,7 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
     v3.cancel();
     if (action === 'safety') {
       show('提交时自动检测', '学生提交回答或提问时，后端会先进行敏感词检测。',
-        '<div class="ai-help-card"><strong>命中敏感词</strong><p>内容不会发布，请修改后重试。</p></div>' +
+        '<div class="ai-help-card"><strong>按风险处理</strong><p>普通内容直接发布；需遮罩的内容替换敏感词后发布；高风险内容阻止发布。</p></div>' +
         '<div class="ai-help-card"><strong>检测服务暂不可用</strong><p>内容仍可提交，请留意内容合规。</p></div>');
       return;
     }
@@ -108,17 +108,18 @@ window.setupAi = ({ api, isTeacher, getContext }) => {
         content.innerHTML = words.length
           ? `<div class="ai-cloud">${words.map((w, i) => `<span class="ai-cloud-word ai-cloud-color-${i % 6}" style="--scale:${Math.min(1.7, 1 + (w.weight || w.count || 1) * 0.07)}">${esc(w.word)}<small>${esc(w.weight ?? w.count)}</small></span>`).join('')}</div>`
           : '<p>当前题目还没有可提取的关键词。</p>';
+        content.innerHTML += data.interpretation ? `<article class="ai-help-card"><h3>主题解读</h3><p>${esc(data.interpretation)}</p></article>` : data.degraded ? '<p class="helper">主题解读暂不可用，以上关键词为实际文本统计。</p>' : '';
       } else if (action === 'viewpoints') {
         subtitle.textContent = '当前题目 · 全部学生回答';
         const viewpoints = (data && data.viewpoints) || [];
         content.innerHTML = note(data) + (viewpoints.length
-          ? `<div class="ai-viewpoints">${viewpoints.map((v, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><div><p>${esc(v.content)}</p>${v.representative_answer ? `<small>代表回答：${esc(v.representative_answer)}</small>` : ''}${v.answer_indexes?.length ? `<small>回答编号：${v.answer_indexes.map(esc).join('、')}</small>` : ''}</div><span class="ai-view-count">${esc(v.count)} 条回答</span></article>`).join('')}</div>`
+          ? `<div class="ai-viewpoints">${viewpoints.map((v, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><div>${v.kind === 'unrelated' ? '<small>与当前问题无关</small>' : ''}<p>${esc(v.content)}</p>${v.representative_answer ? `<small>代表回答：${esc(v.representative_answer)}</small>` : ''}${v.answer_indexes?.length ? `<small>回答编号：${v.answer_indexes.map(esc).join('、')}</small>` : ''}</div><span class="ai-view-count">${esc(v.count)} 条回答</span></article>`).join('')}</div>`
           : '<p>暂无可归纳的观点。</p>');
       } else {
         subtitle.textContent = '本讲座 · 全部学生提问';
         const groups = (data && data.groups) || (data && data.merged ? [data] : []);
         content.innerHTML = note(data) + (groups.length
-          ? `<div class="ai-groups">${groups.map((g, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><h3>${esc(g.merged)}</h3>${g.suggested_action ? `<p>${esc(g.suggested_action)}</p>` : ''}<span class="ai-view-count">${esc(g.original_count)} 个原问题</span><ul>${(g.originals || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>`).join('')}</div>`
+          ? `<div class="ai-groups">${groups.map((g, i) => `<article><span class="ai-view-index">${String(i + 1).padStart(2, '0')}</span><h3>${esc(g.merged)}</h3><small>${esc(({concept:"概念理解",practical:"实际应用",discussion:"开放讨论",off_topic:"偏离主题",other:"其他"})[g.category] || "其他")} · ${esc(({low:"低优先级",normal:"普通优先级",high:"高优先级"})[g.priority] || "普通优先级")}</small>${g.suggested_action ? `<p>${esc(g.suggested_action)}</p>` : ''}<span class="ai-view-count">${esc(g.original_count)} 个原问题</span><ul>${(g.originals || []).map((q) => `<li>${esc(q)}</li>`).join('')}</ul></article>`).join('')}</div>`
           : '<p>当前课堂还没有可整理的问题。</p>');
       }
     } catch (e) {

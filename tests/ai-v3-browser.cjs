@@ -42,9 +42,9 @@ const until = async (test, message, timeout = 20000) => {
     await page.goto(base + '/?room=' + room.code);
     await page.getByLabel('账号', { exact: true }).fill(names[role]);
     await page.getByLabel('密码', { exact: true }).fill('Demo123456');
-    await page.locator('[name=role]').selectOption(role);
+    await page.locator('[name=role][value=' + role + ']').check();
     await page.getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByRole('button', { name: '加入房间', exact: true }).click();
+    await page.locator('form[data-form=join] button').click();
     await page.locator('.room-name').waitFor(); return page;
   }
   async function tools(page, action) {
@@ -82,7 +82,7 @@ const until = async (test, message, timeout = 20000) => {
     await student.getByRole('button', { name: '检索', exact: true }).click();
     await until(() => student.locator('#ai-v3-search-results').innerText().then(t => t.includes('并行开发')), 'material search');
     console.log('PASS room scope + owner write/member read + actual knowledge search');
-    await teacher.getByText('导入 TXT / PDF / PPTX', { exact: true }).click();
+    await teacher.getByText('导入文件或图片', { exact: true }).click();
     await teacher.getByLabel('资料文件', { exact: true }).setInputFiles({ name: '课件 & 回归.txt', mimeType: 'text/plain',
       buffer: Buffer.from('版本控制与代码审查帮助团队协作。', 'utf8') });
     await teacher.getByRole('button', { name: '导入文件', exact: true }).click();

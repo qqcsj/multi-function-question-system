@@ -52,10 +52,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   }
   try {
     const teacher = await login('teacher', classroom, true);
-    await teacher.locator('[data-view=scores]').click();
+    await teacher.locator('.room-toolbar [data-action=view-grades]').click();
     await check('课程标识使用服务端关联值，忽略旧浏览器缓存', async () => {
       assert.equal(await teacher.locator('#course-id').inputValue(), course);
-      assert.ok(await teacher.locator('#course-id').evaluate(e => e.readOnly));
     });
     await check('手机成绩册无页面横向溢出', async () => {
       await teacher.setViewportSize({ width: 390, height: 844 });

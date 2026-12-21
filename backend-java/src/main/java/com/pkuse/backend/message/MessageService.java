@@ -49,7 +49,7 @@ public class MessageService {
     MessageType type = resolveType(request.typeCode());
     authorize(room, type, username);
     String content = validateContent(request.content());
-    checkModeration(content);
+    content = checkModeration(content);
     if (type == MessageType.ANSWER && request.replyToId() != null) {
       ensureNotAlreadyAnswered(username, type.getCode(), request.replyToId());
     }
@@ -92,11 +92,12 @@ public class MessageService {
     }
   }
 
-  private void checkModeration(String content) {
+  private String checkModeration(String content) {
     AnswerModerationService.CheckResult moderation = answerModerationService.check(content);
     if (moderation.blocked()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "sensitive content");
     }
+    return moderation.content();
   }
 
   private void ensureNotAlreadyAnswered(String username, int typeCode, Long replyToId) {

@@ -211,6 +211,66 @@ class AiV3IntegrationTests {
   }
 
   @Test
+  void visualUploadForwardsModeAndBinaryButRejectsUnsupportedModes() throws Exception {
+    byte[] image = new byte[] {(byte) 137, 80, 78, 71, 0, 1};
+    mvc.perform(
+            post(base + "/knowledge/files")
+                .param("filename", "流程 & 图.PNG")
+                .param("recognition_mode", "vision")
+                .with(user(teacher).roles("TEACHER"))
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .content(image))
+        .andExpect(status().isOk());
+    assertArrayEquals(image, body.get());
+    assertTrue(query.get().contains("recognition_mode=vision"));
+    assertTrue(query.get().contains("%26"));
+    assertEquals("room:" + room.getId(), scope.get());
+    for (String mode : List.of("wrong", "text_only")) {
+      mvc.perform(
+              post(base + "/knowledge/files")
+                  .param("filename", "chart.png")
+                  .param("recognition_mode", mode)
+                  .with(user(teacher).roles("TEACHER"))
+                  .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                  .content(image))
+          .andExpect(status().isBadRequest());
+    }
+    mvc.perform(
+            post(base + "/knowledge/files")
+                .param("filename", "notes.txt")
+                .param("recognition_mode", "vision")
+                .with(user(teacher).roles("TEACHER"))
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .content(image))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            post(base + "/knowledge/files")
+                .param("filename", "chart.png")
+                .with(user(student).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .content(image))
+        .andExpect(status().isForbidden());
+    assertEquals(1, hits.get());
+  }
+
+  @Test
+  void visualResultsUseMembershipAndTrustedRoomScope() throws Exception {
+    mvc.perform(
+            get(base + "/knowledge/documents/doc-1/visual-elements")
+                .with(user(student).roles("STUDENT"))
+                .header("X-Scope-ID", "room:forged"))
+        .andExpect(status().isOk());
+    assertEquals("room:" + room.getId(), scope.get());
+    mvc.perform(
+            get("/api/rooms/"
+                    + otherRoom.getId()
+                    + "/ai/v3/knowledge/documents/doc-1/visual-elements")
+                .with(user(student).roles("STUDENT")))
+        .andExpect(status().isForbidden());
+    assertEquals(1, hits.get());
+  }
+
+  @Test
   void fileUploadPreservesBinaryAndEncodesFilename() throws Exception {
     byte[] text = "资料,换行\n与中文".getBytes(StandardCharsets.UTF_8);
     mvc.perform(

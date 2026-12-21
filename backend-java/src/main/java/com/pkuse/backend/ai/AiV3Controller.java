@@ -65,6 +65,14 @@ public class AiV3Controller {
     return client.post("api/v1/knowledge/documents", document(document), AiRoomScope.id(room));
   }
 
+  @GetMapping("/knowledge/documents/{id}/visual-elements")
+  public ResponseEntity<String> visualElements(
+      @PathVariable Long roomId, @PathVariable String id, Authentication auth) {
+    Room room = scopes.member(roomId, auth.getName());
+    return client.get(
+        "api/v1/knowledge/documents/" + id(id) + "/visual-elements", AiRoomScope.id(room));
+  }
+
   @PutMapping("/knowledge/documents/{id}")
   public ResponseEntity<String> update(
       @PathVariable Long roomId,
@@ -98,17 +106,24 @@ public class AiV3Controller {
       @RequestParam String filename,
       @RequestParam(required = false) String title,
       @RequestParam(required = false) String documentId,
+      @RequestParam(name = "recognition_mode", defaultValue = "auto") String recognitionMode,
       @RequestBody byte[] bytes,
       Authentication auth) {
     Room room = scopes.owner(roomId, auth.getName());
     text(filename, 200, "filename");
     String suffix = filename.toLowerCase(Locale.ROOT);
-    if (!suffix.endsWith(".txt") && !suffix.endsWith(".pdf") && !suffix.endsWith(".pptx"))
-      bad("only TXT, PDF and PPTX are supported");
+    boolean image = List.of(".png", ".jpg", ".jpeg", ".webp").stream().anyMatch(suffix::endsWith);
+    if (!image && !suffix.endsWith(".txt") && !suffix.endsWith(".pdf") && !suffix.endsWith(".pptx"))
+      bad("only TXT, PDF, PPTX, PNG, JPEG and WebP are supported");
+    if (!Set.of("auto", "text_only", "vision").contains(recognitionMode))
+      bad("invalid recognition_mode");
+    if ((image && recognitionMode.equals("text_only"))
+        || (suffix.endsWith(".txt") && recognitionMode.equals("vision")))
+      bad("recognition mode does not support this file type");
     if (bytes.length == 0) bad("file is empty");
     if (bytes.length > 8 * 1024 * 1024)
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "file exceeds 8 MiB");
-    String query = "?filename=" + encode(filename);
+    String query = "?filename=" + encode(filename) + "&recognition_mode=" + encode(recognitionMode);
     if (title != null) {
       text(title, 200, "title");
       query += "&title=" + encode(title);

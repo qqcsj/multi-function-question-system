@@ -71,7 +71,7 @@ const until = async (check, description, timeout = 15000) => {
     await api('/api/rooms/' + first.id + '/messages', 'POST', {
       typeCode: 1, replyToId: q2.id, content: '通过代码审查发现问题并交流实现思路。'
     }, 'student');
-    await teacher.locator('[data-view=scores]').click();
+    await teacher.locator('.room-toolbar [data-action=view-grades]').click();
     await teacher.getByText('批量加分', { exact: true }).click();
     await until(() => teacher.locator('[name=answerId]').count().then(n => n === 2), 'all question answers loaded');
     for (const box of await teacher.locator('[name=answerId]').all()) await box.check();
@@ -94,7 +94,7 @@ const until = async (check, description, timeout = 15000) => {
     await teacher.locator('[data-action=delete-score]').first().click();
     await teacher.locator('#dialog-submit').click();
     await until(() => teacher.locator('[data-action=delete-score]').count().then(n => n === 2), 'score removed');
-    await teacher.locator('[data-view=class]').click();
+    await teacher.locator('.room-toolbar [data-action=view-class]').click();
     await teacher.getByRole('button', { name: '展开 AI 助教功能', exact: true }).click();
     await teacher.getByRole('button', { name: /课堂关键词/ }).click();
     await teacher.locator('.ai-cloud').waitFor({ timeout: 45000 });

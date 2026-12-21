@@ -3,6 +3,8 @@
 Uses isolated ports and temporary databases; never calls a paid or external model.
 """
 import argparse
+import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -43,6 +45,20 @@ class ModelFixture(BaseHTTPRequestHandler):
             return self.reply({"ok": True})
         if self.path != "/v1/chat/completions":
             return self.reply({"error": "not_found"}, 404)
+        if isinstance(data["messages"][1]["content"], list):
+            from PIL import Image
+            assert self.headers.get("Authorization") == "Bearer ai-v4-fake-vision-key"
+            assert data["model"] == "local-vision-test-fixture"
+            image = next(x["image_url"]["url"] for x in data["messages"][1]["content"] if x["type"] == "image_url")
+            assert image.startswith("data:image/jpeg;base64,")
+            Image.open(io.BytesIO(base64.b64decode(image.split(",", 1)[1]))).verify()
+            with self.lock:
+                self.counters["vision"] = self.counters.get("vision", 0) + 1
+                invalid = self.modes.pop("invalid_vision", False)
+            result = {"ocr_text": "模拟视觉测试：算法甲75，算法乙50", "page_summary": "模拟图表识别结果",
+                      "elements": [{"kind": "chart", "title": "模拟算法对比图", "content": "算法甲75，算法乙50",
+                                    "details": {"算法甲": 75, "算法乙": 50}, "uncertain_fields": []}]}
+            return self.reply({"choices": [{"message": {"content": "invalid JSON" if invalid else json.dumps(result, ensure_ascii=False)}, "finish_reason": "stop"}]})
         if self.headers.get("Authorization") != "Bearer ai-v3-fake-model-key":
             return self.reply({"error": "test_model_key_required"}, 401)
         prompt = json.loads(data["messages"][1]["content"])
@@ -119,6 +135,7 @@ def main():
     parser.add_argument("--java-port", type=int, default=18081)
     parser.add_argument("--python-port", type=int, default=18000)
     parser.add_argument("--model-port", type=int, default=18002)
+    parser.add_argument("--multimodal", action="store_true", help="Also test image transport with a local simulated vision model")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     output = Path(tempfile.mkdtemp(prefix="ai-v3-integration-"))
@@ -126,6 +143,9 @@ def main():
                AI_DATABASE_FILE=str(output / "ai.sqlite3"), LLM_API_KEY="ai-v3-fake-model-key",
                LLM_BASE_URL=f"http://127.0.0.1:{args.model_port}/v1", LLM_MODEL="local-test-fixture",
                RATE_LIMIT_PER_MINUTE="10000", LLM_MAX_RETRIES="0", LLM_CACHE_TTL_SECONDS="1")
+    if args.multimodal:
+        env.update(VISION_API_KEY="ai-v4-fake-vision-key", VISION_BASE_URL=f"http://127.0.0.1:{args.model_port}/v1",
+                   VISION_MODEL="local-vision-test-fixture")
     server = ThreadingHTTPServer(("127.0.0.1", args.model_port), ModelFixture)
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
@@ -154,6 +174,8 @@ def main():
             browser_env["CHROME_PATH"] = args.chrome
         print("Using simulated local model; no external model requests.", flush=True)
         subprocess.run([args.node, str(root / "tests/ai-v3-browser.cjs")], cwd=root, env=browser_env, check=True)
+        if args.multimodal:
+            subprocess.run([args.node, str(root / "tests/ai-v4-browser.cjs")], cwd=root, env=browser_env, check=True)
     finally:
         for process in reversed(processes):
             process.terminate()

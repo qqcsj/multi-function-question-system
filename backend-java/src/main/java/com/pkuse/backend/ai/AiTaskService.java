@@ -108,7 +108,9 @@ public class AiTaskService {
           if (texts.stream().mapToInt(String::length).sum() > 40000)
             bad("AI input exceeds 40000 characters; narrow the question scope");
           if ("keywords".equals(action))
-            body = Map.of("texts", texts, "top_n", 30, "mode", AiRoomScope.mode(room));
+            body =
+                Map.of(
+                    "texts", texts, "top_n", 30, "mode", AiRoomScope.mode(room), "interpret", true);
           AiTask task =
               tasks.saveAndFlush(new AiTask(roomId, user, action, json.writeValueAsString(body)));
           return view(task);

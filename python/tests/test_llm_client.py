@@ -52,7 +52,7 @@ def test_pool_reuse_cache_scope_and_expiry():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("status,code", [(401, "llm_auth_failed"), (400, "llm_request_rejected"),
+@pytest.mark.parametrize("status,code", [(401, "llm_auth_failed"), (402, "llm_insufficient_balance"), (400, "llm_request_rejected"),
                                        (302, "llm_request_rejected")])
 def test_no_retry_for_auth_parameters_or_redirects(status, code):
     async def run():

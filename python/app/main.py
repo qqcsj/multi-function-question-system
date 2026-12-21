@@ -128,7 +128,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @application.get("/api/v1/health", response_model=HealthResponse, tags=["系统"])
     async def health():
         return HealthResponse(status="ok", service="multi-function-question-system-ai", version=VERSION,
-                              model=cfg.llm_model or None, llm_configured=cfg.llm_configured, timestamp=time.time())
+                              model=cfg.llm_model or None, llm_configured=cfg.llm_configured, vision_configured=cfg.vision_configured, timestamp=time.time())
 
     @application.get("/api/v1/metrics", tags=["系统"])
     async def metrics():
