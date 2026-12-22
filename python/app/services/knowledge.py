@@ -29,7 +29,7 @@ def tokenize(text: str) -> str:
                     if re.search(r"[\w\u4e00-\u9fff]", token) and len(token) <= 50)
 
 
-def parse_file(filename: str, content: bytes) -> tuple[list[tuple[int, str]], list[str]]:
+def parse_file(filename: str, content: bytes, *, allow_empty: bool = False) -> tuple[list[tuple[int, str]], list[str]]:
     suffix = Path(filename).suffix.lower()
     warnings = []
     if suffix == ".txt":
@@ -110,7 +110,7 @@ def parse_file(filename: str, content: bytes) -> tuple[list[tuple[int, str]], li
         raise KnowledgeError("仅支持 .txt、.pdf 和 .pptx")
     if sum(len(text) for _, text in pages) > MAX_TEXT:
         raise KnowledgeError("文档文本超过 200000 字符")
-    if not any(text.strip() for _, text in pages):
+    if not allow_empty and not any(text.strip() for _, text in pages):
         raise KnowledgeError("未提取到可用文本；扫描资料需要另行 OCR")
     return pages, list(dict.fromkeys(warnings))
 
@@ -144,6 +144,15 @@ class KnowledgeStore:
                     title, body, scope_id UNINDEXED, document_id UNINDEXED,
                     page UNINDEXED, text UNINDEXED
                 );
+                CREATE TABLE IF NOT EXISTS visual_elements (
+                    id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, document_id TEXT NOT NULL,
+                    page INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+                    content TEXT NOT NULL, details TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS chunk_sources (
+                    chunk_rowid INTEGER PRIMARY KEY, content_type TEXT NOT NULL,
+                    visual_element_id TEXT
+                );
                 CREATE TABLE IF NOT EXISTS audit (
                     id INTEGER PRIMARY KEY, scope_id TEXT NOT NULL,
                     action TEXT NOT NULL, target TEXT NOT NULL, created_at REAL NOT NULL
@@ -164,21 +173,32 @@ class KnowledgeStore:
         db.execute("DELETE FROM audit WHERE created_at < ?", (time.time() - 30 * 86400,))
 
     def put(self, scope_id: str, title: str, pages: list[tuple[int, str]],
-            warnings: list[str] | None = None, document_id: str | None = None):
-        chars = sum(len(text) for _, text in pages)
-        if not 0 < chars <= MAX_TEXT or not any(text.strip() for _, text in pages):
+            warnings: list[str] | None = None, document_id: str | None = None,
+            visual_elements: list[dict] | None = None):
+        visual_elements = visual_elements or []
+        chars = sum(len(text) for _, text in pages) + sum(len(e["title"]) + len(e["content"]) for e in visual_elements)
+        if not 0 < chars <= MAX_TEXT or not (any(text.strip() for _, text in pages) or visual_elements):
             raise KnowledgeError("资料需要 1 至 200000 字符的非空文本")
         if len(pages) > MAX_PAGES:
             raise KnowledgeError("最多支持 200 页")
         doc_id = document_id or uuid.uuid4().hex
         title = redact_text(title)
+        if len(visual_elements) > 1000 or any(e["page"] not in {p for p, _ in pages} for e in visual_elements):
+            raise KnowledgeError("视觉元素数量或页码不合法")
         chunks = []
         for page, text in pages:
             text = redact_text(text).strip()
             for start in range(0, len(text), 700):
                 chunk = text[start:start + 900]
                 if chunk.strip():
-                    chunks.append((tokenize(title), tokenize(chunk), scope_id, doc_id, page, chunk))
+                    chunks.append((tokenize(title), tokenize(chunk), scope_id, doc_id, page, chunk, "paragraph", None))
+        for element in visual_elements:
+            body = redact_text(" ".join((element["title"], element["content"])))
+            for start in range(0, len(body), 700):
+                part = body[start:start + 900]
+                if part.strip():
+                    chunks.append((tokenize(title), tokenize(part), scope_id, doc_id,
+                                   element["page"], part, element["kind"], element["id"]))
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if document_id and not db.execute("SELECT 1 FROM documents WHERE id=? AND scope_id=?",
@@ -188,11 +208,21 @@ class KnowledgeStore:
                                      (scope_id, doc_id)).fetchone()
             if count >= 100 or used + chars > 2000000:
                 raise KnowledgeError("当前范围的资料配额已满（100 份 / 200 万字符）")
+            db.execute("DELETE FROM chunk_sources WHERE chunk_rowid IN (SELECT rowid FROM chunks WHERE document_id=? AND scope_id=?)", (doc_id, scope_id))
             db.execute("DELETE FROM chunks WHERE document_id=? AND scope_id=?", (doc_id, scope_id))
+            db.execute("DELETE FROM visual_elements WHERE document_id=? AND scope_id=?", (doc_id, scope_id))
             db.execute("INSERT OR REPLACE INTO documents VALUES(?,?,?,?,?,?,?)",
                        (doc_id, scope_id, title, len(pages), chars,
                         json.dumps(warnings or [], ensure_ascii=False), time.time()))
-            db.executemany("INSERT INTO chunks(title,body,scope_id,document_id,page,text) VALUES(?,?,?,?,?,?)", chunks)
+            for indexed_title, body, scope, doc, page, excerpt, kind, element_id in chunks:
+                cursor = db.execute("INSERT INTO chunks(title,body,scope_id,document_id,page,text) VALUES(?,?,?,?,?,?)",
+                                    (indexed_title, body, scope, doc, page, excerpt))
+                db.execute("INSERT INTO chunk_sources VALUES(?,?,?)", (cursor.lastrowid, kind, element_id))
+            for element in visual_elements:
+                db.execute("INSERT INTO visual_elements VALUES(?,?,?,?,?,?,?,?)",
+                           (element["id"], scope_id, doc_id, element["page"], element["kind"],
+                            redact_text(element["title"]), redact_text(element["content"]),
+                            json.dumps(element["details"], ensure_ascii=False)))
             self._audit(db, scope_id, "update" if document_id else "import", doc_id)
         return self.get(scope_id, doc_id)
 
@@ -213,12 +243,20 @@ class KnowledgeStore:
             return [self._document(row) for row in db.execute(
                 "SELECT * FROM documents WHERE scope_id=? ORDER BY updated_at DESC", (scope_id,))]
 
+    def visuals(self, scope_id, doc_id):
+        with self.connect() as db:
+            rows = db.execute("SELECT id,page,kind,title,content,details FROM visual_elements "
+                              "WHERE scope_id=? AND document_id=? ORDER BY page,id", (scope_id, doc_id))
+            return [{**dict(row), "details": json.loads(row["details"])} for row in rows]
+
     def delete(self, scope_id, doc_id):
         with self.connect() as db:
             cursor = db.execute("DELETE FROM documents WHERE scope_id=? AND id=?", (scope_id, doc_id))
             if not cursor.rowcount:
                 return False
+            db.execute("DELETE FROM chunk_sources WHERE chunk_rowid IN (SELECT rowid FROM chunks WHERE document_id=? AND scope_id=?)", (doc_id, scope_id))
             db.execute("DELETE FROM chunks WHERE scope_id=? AND document_id=?", (scope_id, doc_id))
+            db.execute("DELETE FROM visual_elements WHERE scope_id=? AND document_id=?", (scope_id, doc_id))
             self._audit(db, scope_id, "delete", doc_id)
             return True
 
@@ -227,8 +265,10 @@ class KnowledgeStore:
         if not tokens or document_ids == []:
             return []
         match = " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens)
-        sql = """SELECT chunks.document_id,chunks.page,chunks.text,documents.title
+        sql = """SELECT chunks.document_id,chunks.page,chunks.text,documents.title,
+                        chunk_sources.content_type,chunk_sources.visual_element_id
                  FROM chunks JOIN documents ON documents.id=chunks.document_id
+                 LEFT JOIN chunk_sources ON chunk_sources.chunk_rowid=chunks.rowid
                  WHERE chunks MATCH ? AND chunks.scope_id=? AND documents.scope_id=?"""
         args = [match, scope_id, scope_id]
         if document_ids:
@@ -240,7 +280,8 @@ class KnowledgeStore:
             rows = db.execute(sql, args).fetchall()
             self._audit(db, scope_id, "search", "knowledge")
         return [{"document_id": row["document_id"], "title": row["title"],
-                 "page": int(row["page"]), "excerpt": row["text"]} for row in rows]
+                 "page": int(row["page"]), "excerpt": row["text"],
+                 "content_type": row["content_type"], "visual_element_id": row["visual_element_id"]} for row in rows]
 
     def audit(self, scope_id):
         with self.connect() as db:

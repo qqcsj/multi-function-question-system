@@ -12,7 +12,21 @@ const WorkspaceHome = {
   emits: ['restore'],
   data: () => ({ inviteCode: new URLSearchParams(location.search).get('room') || '' }),
   template: `<section class="workspace-home">
-    <h1>{{state.role==='STUDENT' ? '加入课堂' : '开始一堂课'}}</h1>
+    <div class="home-board chalkboard">
+      <small class="home-board-kicker">{{state.role==='STUDENT' ? '学生入口' : '教师入口'}}</small>
+      <h1>{{state.role==='STUDENT' ? '加入课堂' : '开始一堂课'}}</h1>
+      <p class="home-sub">{{state.role==='STUDENT' ? '输入老师给的六位房号，进入课堂看题、作答。' : '创建课堂后把房号给学生，即可出题、收回答、当场加分。'}}</p>
+    </div>
+    <ol class="home-steps" aria-label="使用步骤">
+      <li v-if="state.role==='STUDENT'" class="is-current"><b aria-hidden="true"></b><div><strong>输入房号</strong><span>老师给的六位数字</span></div></li>
+      <li v-if="state.role==='STUDENT'"><b aria-hidden="true"></b><div><strong>进入课堂</strong><span>看到老师发布的题目</span></div></li>
+      <li v-if="state.role==='STUDENT'"><b aria-hidden="true"></b><div><strong>写下回答</strong><span>提交后实时上墙</span></div></li>
+      <li v-if="state.role==='STUDENT'"><b aria-hidden="true"></b><div><strong>参与讨论</strong><span>在讨论区交流想法</span></div></li>
+      <li v-if="state.role!=='STUDENT'" class="is-current"><b aria-hidden="true"></b><div><strong>创建课堂</strong><span>选好模式，一分钟建好</span></div></li>
+      <li v-if="state.role!=='STUDENT'"><b aria-hidden="true"></b><div><strong>学生加入</strong><span>扫码或输入六位房号</span></div></li>
+      <li v-if="state.role!=='STUDENT'"><b aria-hidden="true"></b><div><strong>出题 / 收提问</strong><span>发布后学生立刻能作答</span></div></li>
+      <li v-if="state.role!=='STUDENT'"><b aria-hidden="true"></b><div><strong>加分 / 看排序</strong><span>成绩册可导出 CSV</span></div></li>
+    </ol>
     <div class="home-columns" :class="{'student-home':state.role==='STUDENT'}">
       <section class="panel" v-if="state.role!=='STUDENT'"><div class="panel-body">
         <form data-form="create" class="create-form">
@@ -36,7 +50,7 @@ const WorkspaceHome = {
         <section class="panel" id="join-room"><div class="panel-body">
           <form data-form="join" class="create-form">
             <ui-input label="加入课堂" name="code" :value="/^[0-9]{6}$/.test(inviteCode) ? inviteCode : ''" inputmode="numeric" pattern="[0-9]{6}" placeholder="输入六位房号" maxlength="6" required/>
-            <button class="primary">加入房间</button>
+            <button class="primary">加入</button>
           </form>
         </div></section>
         <ui-card v-if="rooms.length" title="最近的课堂">
@@ -50,14 +64,16 @@ const WorkspaceHome = {
   </section>`
 };
 const AnswerWall = {
-  props:['items','scores','teacher','mine','anonymous'], emits:['score'],
-  data:()=>({mode:localStorage.getItem('wenjian.wall')==='弹幕'?'弹幕':'板书',paused:false,hovered:false,speed:3,opacity:85,fontSize:22,color:'#f3efe2',placement:'scroll',page:0,ticks:0,clock:null,search:'',colors:['#f3efe2','#019899','#e74335','#ef8b24','#b28900','#53a637','#4865b7','#a73c88','#222222','#ffffff']}),
+  props:['items','scores','teacher','mine','anonymous','unread'], emits:['score','read','clear-unread'],
+  data:()=>({mode:localStorage.getItem('wenjian.wall')==='弹幕'?'弹幕':'板书',paused:false,hovered:false,showSettings:false,speed:3,opacity:92,fontSize:20,color:'#f3efe2',placement:'scroll',page:0,ticks:0,clock:null,search:'',colors:[{hex:'#f3efe2',name:'粉笔白'},{hex:'#f2d98d',name:'暖粉笔黄'},{hex:'#9de2c7',name:'薄荷青'},{hex:'#f6b6a8',name:'晚霞粉'},{hex:'#a5d4f5',name:'天空蓝'},{hex:'#d8bef5',name:'丁香紫'}]}),
   methods: {
-    author(answer) { return this.anonymous ? '匿名' : answer.displayName || '同学'; }
+    author(answer) { return this.anonymous ? '匿名' : answer.displayName || '同学'; },
+    isUnread(id) { return !!(this.teacher && this.unread && this.unread.has(String(id))); }
   },
   computed:{
     visible(){return this.items.filter(a=>a.content.includes(this.search.trim()))},
-    displayed(){return this.placement==='scroll'?this.visible:this.visible.slice((this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3,(this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3+3)}
+    displayed(){return this.placement==='scroll'?this.visible:this.visible.slice((this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3,(this.page%Math.max(1,Math.ceil(this.visible.length/3)))*3+3)},
+    unreadCount(){if(!this.teacher||!this.unread)return 0;return this.items.filter(a=>this.unread.has(String(a.id))).length}
   },
   mounted(){this.clock=setInterval(()=>{
     if(this.mode!=='弹幕'||this.placement==='scroll'||this.paused||this.hovered)return;
@@ -65,30 +81,62 @@ const AnswerWall = {
   },1000)},
   beforeUnmount(){clearInterval(this.clock)},
   watch:{mode(v){localStorage.setItem('wenjian.wall',v)}},
-  template:`<section class="wall" :class="{'teacher-wall':teacher, 'danmaku-wall':teacher && mode==='弹幕'}">
+  template:`<section class="wall" id="answer-wall" :class="{'teacher-wall':teacher, 'danmaku-wall':teacher && mode==='弹幕'}">
     <div class="section-heading">
-      <h2 v-if="!teacher">同学的回答 <small>{{items.length}} 条</small></h2>
+      <h2 v-if="!teacher">同学的回答 <small>{{items.length}} 条 · 实时更新</small></h2>
+      <button v-if="teacher && unreadCount>0" type="button" class="board-beacon-pill" @click="$emit('clear-unread')" title="点击标记本题新回答已查看">
+        <span class="beacon-dot beacon-dot--sm" aria-hidden="true"></span>
+        <span>{{unreadCount}} 条新回答</span>
+      </button>
       <input type="search" v-model="search" placeholder="搜索回答" aria-label="搜索回答">
       <ui-tabs v-if="teacher" :items="['板书','弹幕']" v-model="mode"/>
     </div>
-    <template v-if="teacher && mode==='弹幕'"><div class="wall-tools">
-      <ui-button @click="paused=!paused">{{paused?'继续播放':'暂停弹幕'}}</ui-button>
-      <label>速度<input type="range" min="1" max="5" aria-label="速度" v-model.number="speed"></label>
-      <label>透明度<input type="range" min="0" max="100" aria-label="透明度" v-model.number="opacity"><output>{{opacity}}%</output></label>
-      <label>字号<input type="range" min="14" max="36" aria-label="字号" v-model.number="fontSize"><output>{{fontSize}}px</output></label>
-      <div class="danmaku-modes" role="group" aria-label="弹幕模式"><button v-for="item in [{id:'scroll',label:'滚动'},{id:'top',label:'顶部'},{id:'bottom',label:'底部'}]" type="button" :aria-pressed="placement===item.id" @click="placement=item.id;page=0;ticks=0">{{item.label}}</button></div>
-      <div class="danmaku-colors" role="group" aria-label="弹幕文字颜色"><label>颜色<input type="color" v-model="color" aria-label="自定义弹幕颜色"></label><button v-for="swatch in colors" type="button" class="color-swatch" :style="{backgroundColor:swatch}" :aria-label="'颜色 '+swatch" :aria-pressed="color===swatch" @click="color=swatch"></button></div>
-    </div>
-    <div class="wall-stream" :class="[placement,{paused}]" @mouseenter="hovered=true" @mouseleave="hovered=false" :style="{'--duration':(18-speed*2)+'s','--text-opacity':opacity/100,'--text-size':fontSize+'px','--text-color':color}"><span v-for="(a,i) in displayed" :key="placement+'-'+a.id" :style="placement==='scroll'?{top:((i%4)*23+2)+'%',animationDelay:-(i*2.2)+'s'}:{}">{{author(a)}} · {{a.content}}</span></div></template>
+    <template v-if="teacher && mode==='弹幕'">
+      <div class="danmaku-bar">
+        <button type="button" class="danmaku-play-btn" @click="paused=!paused">{{paused?'▶ 继续':'⏸ 暂停'}}</button>
+        <div class="danmaku-modes" role="group" aria-label="弹幕模式">
+          <button v-for="item in [{id:'scroll',label:'滚动流'},{id:'top',label:'顶部停留'},{id:'bottom',label:'底部停留'}]" type="button" :aria-pressed="placement===item.id" @click="placement=item.id;page=0;ticks=0">{{item.label}}</button>
+        </div>
+        <button type="button" class="danmaku-settings-btn" :aria-expanded="showSettings" @click="showSettings=!showSettings">外观设置 {{showSettings?'▴':'▾'}}</button>
+      </div>
+      <div v-if="showSettings" class="danmaku-drawer">
+        <label><span>速度</span><input type="range" min="1" max="5" aria-label="速度" v-model.number="speed"><output>{{speed}}x</output></label>
+        <label><span>字号</span><input type="range" min="15" max="32" aria-label="字号" v-model.number="fontSize"><output>{{fontSize}}px</output></label>
+        <label><span>不透明度</span><input type="range" min="35" max="100" aria-label="透明度" v-model.number="opacity"><output>{{opacity}}%</output></label>
+        <div class="danmaku-colors" role="group" aria-label="弹幕粉笔颜色">
+          <span>粉笔色</span>
+          <button v-for="swatch in colors" :key="swatch.hex" type="button" class="color-swatch" :style="{backgroundColor:swatch.hex}" :title="swatch.name" :aria-label="swatch.name" :aria-pressed="color===swatch.hex" @click="color=swatch.hex"></button>
+          <input type="color" v-model="color" title="自定义颜色" aria-label="自定义弹幕颜色">
+        </div>
+      </div>
+      <div class="wall-stream danmaku-stage" :class="[placement,{paused,hovered}]" @mouseenter="hovered=true" @mouseleave="hovered=false" :style="{'--duration':(20-speed*2.4)+'s','--text-opacity':opacity/100,'--text-size':fontSize+'px','--text-color':color}">
+        <span class="danmaku-status-pill" aria-hidden="true">{{paused?'已暂停':hovered?'悬停阅读中':'实时弹幕 · 悬停可暂停'}}</span>
+        <div v-for="(a,i) in displayed" :key="placement+'-'+a.id" class="danmaku-capsule" :class="{'is-unread':isUnread(a.id),'is-scored':!!scores[a.id]}"
+          :style="placement==='scroll'?{top:((i%4)*22+8)+'%',animationDelay:-(i*2.6)+'s'}:{}"
+          @click="isUnread(a.id) && $emit('read', String(a.id))">
+          <span class="danmaku-avatar">{{author(a).slice(0,1)}}</span>
+          <em class="danmaku-author">{{author(a)}}</em>
+          <span class="danmaku-text">{{a.content}}</span>
+          <b v-if="scores[a.id]" class="danmaku-score">+{{scores[a.id]}}</b>
+          <span v-else-if="isUnread(a.id)" class="beacon-dot beacon-dot--xs" aria-hidden="true"></span>
+        </div>
+        <p v-if="!displayed.length" class="danmaku-empty">等待同学提交回答，回答将以弹幕形式划过黑板</p>
+      </div>
+    </template>
     <div class="answers-grid">
       <article class="answer" v-for="a in visible" :key="a.id"
-        :class="{'latest-answer':teacher && a.id===items.at(-1)?.id}">
+        :class="{'latest-answer':teacher && a.id===items.at(-1)?.id, 'is-unread':isUnread(a.id)}"
+        @click="isUnread(a.id) && $emit('read', String(a.id))"
+        :title="isUnread(a.id)?'点击标记为已查看':undefined">
         <p>{{a.content}}</p>
-        <div class="answer-byline"><strong>{{author(a)}}{{mine.has(String(a.id))?' · 我':''}}</strong>
+        <div class="answer-byline">
+          <span v-if="isUnread(a.id)" class="beacon-dot beacon-dot--xs" aria-label="新回答"></span>
+          <strong>{{author(a)}}{{mine.has(String(a.id))?' · 我':''}}</strong>
           <span v-if="scores[a.id]" class="chalk-score">+{{scores[a.id]}}</span>
           <div v-else-if="teacher" class="answer-points" role="group" :aria-label="'为 '+author(a)+' 的回答加分'">
-            <ui-button v-for="points in [1,2,3,5]" :key="points" @click="$emit('score',a,points)">+{{points}}</ui-button>
-            <ui-button @click="$emit('score',a)">其他</ui-button>
+            <span class="pts-label" aria-hidden="true">加分</span>
+            <ui-button v-for="points in [1,2,3,5]" :key="points" @click.stop="$emit('score',a,points)">+{{points}}</ui-button>
+            <ui-button @click.stop="$emit('score',a)">其他分值</ui-button>
           </div>
         </div>
       </article>
@@ -108,6 +156,14 @@ const SignIn = {
   template: `<div class="signin-layout">
     <aside class="signin-board chalkboard" aria-label="课堂回答示例">
       <a class="brand" href="/"><span class="brand-symbol">问</span>问间</a>
+      <p class="signin-slogan">三秒钟，<br>开一堂<em>互动课</em></p>
+      <p class="signin-sub">老师出题 · 手机作答 · 回答上墙 · 当场加分</p>
+      <div class="feature-row">
+        <span class="feature"><i aria-hidden="true"></i>出题上墙</span>
+        <span class="feature"><i aria-hidden="true"></i>手机作答</span>
+        <span class="feature"><i aria-hidden="true"></i>现场加分</span>
+        <span class="feature"><i aria-hidden="true"></i>点赞排序</span>
+      </div>
       <div class="signin-example">
         <small>示例题</small>
         <h2>用例图和用例文档，<br>是什么关系？</h2>
@@ -136,6 +192,7 @@ const SignIn = {
               <input type="radio" name="role" :value="value" v-model="role">{{label}}
             </label>
           </div></fieldset>
+          <p class="role-hint">{{ role==='teacher' ? '教师：创建课堂、发布题目，学生回答后可逐条加分，成绩册支持导出。' : role==='admin' ? '管理员：管理账号与课堂，可查看课堂记录。' : '学生：输入老师给的六位房号即可加入课堂，无需安装 App。' }}</p>
           <small v-if="mode==='login'">请选择注册时使用的身份。</small>
           <p id="auth-error" role="alert"></p>
           <button class="primary">{{mode==='login'?'登录':'注册'}}</button>

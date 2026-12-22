@@ -191,6 +191,22 @@ class BackendBTasksIntegrationTests {
   }
 
   @Test
+  void pollListReportsExpiredRoomClosedBeforeMaintenance() {
+    Room room = room(RoomMode.GROUP);
+    var poll = polls.create(room.getId(), teacher, pollRequest());
+    jdbc.update(
+        "update rooms set end_at=? where id=?",
+        java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
+        room.getId());
+    assertTrue(polls.list(room.getId(), student).getFirst().closed());
+    assertThrows(
+        ResponseStatusException.class,
+        () ->
+            polls.select(
+                room.getId(), poll.id(), student, new GroupPollService.Selection(Set.of(0))));
+  }
+
+  @Test
   void concurrentDuplicateBallotsCountOnce() throws Exception {
     Room room = room(RoomMode.GROUP);
     var poll = polls.create(room.getId(), teacher, pollRequest());

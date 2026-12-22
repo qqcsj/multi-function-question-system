@@ -17,6 +17,7 @@ def check_batch(values: list[str], limit: int = 40000) -> list[str]:
 
 
 class HealthResponse(BaseModel):
+    vision_configured: bool = False
     status: str
     service: str
     version: str
@@ -161,6 +162,8 @@ class Source(BaseModel):
     title: str
     page: int | None = None
     excerpt: str
+    content_type: str | None = None
+    visual_element_id: str | None = None
 
 
 class QAResponse(BaseModel):

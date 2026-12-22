@@ -111,8 +111,9 @@ class JobManager:
                 raise
             except LLMError as exc:
                 self._update(job_id, "failed", error=exc.code)
-            except KnowledgeError:
-                self._update(job_id, "failed", error="document_parse_or_quota_error")
+            except KnowledgeError as exc:
+                code = "vision_renderer_unavailable" if str(exc) == "PPTX 视觉识别需要安装 LibreOffice" else "document_parse_or_quota_error"
+                self._update(job_id, "failed", error=code)
             except Exception:
                 self._update(job_id, "failed", error="job_failed")
             finally:

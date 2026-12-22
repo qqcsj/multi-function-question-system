@@ -341,17 +341,825 @@ textarea { resize: vertical; }
   .lecture-ranking li { grid-template-columns: minmax(2ch, auto) minmax(0, 1fr) minmax(3ch, auto); }
   .lecture-tally { display: none; }
 }
-/* Backend B tools follow the current blackboard UI. */
-.group-polls details, .room-history form { margin: 18px 0; }
-.group-polls summary, .room-history summary { cursor: pointer; padding: 12px; }
-.poll-item { border-top: 1px solid var(--line); padding: 24px 0; }
-.poll-option { display: flex; align-items: center; gap: 10px; padding: 10px 0; overflow-wrap: anywhere; }
-.poll-ranking { list-style: none; padding: 0; margin: 20px 0; }
-.poll-ranking li { display: grid; grid-template-columns: minmax(80px,1fr) minmax(70px,2fr) auto; gap: 12px; align-items: center; padding: 7px 0; }
-.poll-ranking meter { width: 100%; }
-.batch-tools { margin: 18px 0; padding: 18px; border: 1px solid var(--line); }
-.batch-tools label { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-.batch-tools input[type=number] { width: 80px; }
-.grade-record button { padding: 4px 8px; font-size: 12px; }
 
-.room-workspace .chat-form button { white-space: nowrap; flex-shrink: 0; }
+/* ==========================================================================
+   精致化升级：黑板质感、宣纸层次、登录页比例校准 + 教师端持续闪光提醒点
+   ========================================================================== */
+
+:root {
+  --board-grad: radial-gradient(ellipse at 18% 0%, #20483e 0%, #16332c 60%, #102620 100%);
+  --paper-surface: #ffffff;
+  --line-soft: rgba(22, 36, 31, 0.1);
+  --shadow-card: 0 1px 2px rgba(18, 36, 30, 0.04), 0 6px 20px rgba(18, 36, 30, 0.035);
+  --shadow-board: 0 10px 32px rgba(13, 33, 27, 0.18), inset 0 1px 0 rgba(243, 239, 226, 0.09);
+  --beacon-bg: #fff8ed;
+  --beacon-border: #f2c078;
+  --beacon-ink: #9c4310;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 顶部导航栏：毛玻璃吸顶 + 细腻边框 */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(244, 243, 237, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 0 24px;
+}
+.brand-symbol {
+  background: linear-gradient(145deg, #214c41, #132e27);
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(16, 40, 33, 0.2);
+}
+.topbar button {
+  border-radius: 7px;
+  border-color: var(--line-soft);
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.topbar button:hover:not(:disabled) {
+  background: #eceee8;
+}
+.topbar button.primary {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.topbar button.primary:hover:not(:disabled) {
+  background: #245746;
+}
+
+/* 卡片与表单控件：克制阴影与清晰焦点 */
+.panel {
+  background: var(--paper-surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+.panel-title {
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(248, 248, 244, 0.65);
+}
+.field input,
+.field textarea,
+select {
+  border: 1px solid rgba(22, 36, 31, 0.16);
+  border-radius: 8px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.field input:focus,
+.field textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(47, 106, 87, 0.14);
+}
+button.primary {
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(23, 53, 46, 0.18);
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+button.primary:hover:not(:disabled) {
+  background: #255747;
+  box-shadow: 0 4px 12px rgba(23, 53, 46, 0.22);
+}
+
+/* 开关平滑过渡 */
+.switch {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  padding: 2px;
+  transition: background 0.2s ease;
+}
+.switch:before {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.switch.on {
+  background: var(--green);
+}
+.switch.on:before {
+  margin-left: 0;
+  transform: translateX(16px);
+}
+
+/* 黑板质感升级：柔和径向深绿渐变 + 细腻内高光 */
+.chalkboard {
+  background: var(--board-grad);
+  border-radius: 14px;
+  box-shadow: var(--shadow-board);
+  border: 1px solid rgba(243, 239, 226, 0.08);
+}
+
+/* 登录页比例校准与细节打磨（修复左侧底部截断 + 右侧表单过大问题） */
+.signin-layout {
+  min-height: 100dvh;
+}
+.signin-board {
+  border-radius: 0;
+  border: 0;
+  box-shadow: inset -1px 0 0 rgba(243, 239, 226, 0.08);
+  padding: 28px clamp(28px, 4.5vw, 64px) 24px;
+  justify-content: space-between;
+}
+.signin-example {
+  margin: auto 0;
+  padding: 28px 0 24px;
+}
+.signin-example small {
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+.signin-example h2 {
+  font-size: clamp(30px, 3.3vw, 48px);
+  line-height: 1.3;
+  margin: 10px 0 28px;
+  letter-spacing: 0.02em;
+}
+.signin-example article {
+  padding-left: 14px;
+  border-left: 2px solid rgba(242, 217, 141, 0.28);
+}
+.signin-example article + article {
+  margin-top: 20px;
+}
+.signin-example article p {
+  font-size: clamp(16px, 1.3vw, 21px);
+  line-height: 1.55;
+  margin: 0 0 4px;
+}
+.signin-board .board-footer {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.signin-form {
+  background: var(--paper);
+  padding: 36px 28px;
+}
+.signin-form > div {
+  width: min(100%, 460px);
+  background: #ffffff;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  padding: 38px 36px 30px;
+  box-shadow: 0 8px 30px rgba(20, 38, 32, 0.06), 0 1px 2px rgba(20, 38, 32, 0.04);
+}
+.signin-form h1 {
+  font-size: 34px;
+  font-weight: 700;
+  margin: 0 0 24px;
+  letter-spacing: -0.02em;
+}
+.signin-form form {
+  gap: 16px;
+  font-size: 16px;
+}
+.signin-form label.field {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+  color: var(--ink);
+}
+.signin-form label.field input {
+  min-height: 50px;
+  padding: 11px 14px;
+  font-size: 18px;
+  margin-top: 7px;
+  background: #fcfcf9;
+}
+.signin-form label.field input:focus {
+  background: #fff;
+}
+.signin-form legend {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 7px;
+  color: var(--ink);
+}
+.signin-form form > small,
+.signin-switch,
+.signin-form #auth-error {
+  font-size: 15px;
+}
+.role-options {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 11px;
+  background: #f1f2ec;
+  border: 1px solid var(--line-soft);
+}
+.role-options label {
+  padding: 10px 8px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.role-options label:has(:checked) {
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(23, 53, 46, 0.2);
+}
+.signin-form form > .primary {
+  min-height: 52px;
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.signin-switch {
+  margin: 20px 0 0;
+}
+
+/* 工作台首页与课堂侧栏细节 */
+.workspace-home h1 {
+  font-size: 26px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+.mode-options label {
+  border-radius: 10px;
+  padding: 12px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.question-link {
+  border-radius: 8px;
+  border-bottom: 0;
+  margin-bottom: 4px;
+  transition: background 0.15s ease;
+}
+.question-link:hover {
+  background: rgba(47, 106, 87, 0.06);
+}
+.question-link[aria-current] {
+  background: #e6efe9;
+  box-shadow: inset 3px 0 var(--green);
+}
+
+/* ==========================================================================
+   教师屏幕持续闪光提醒点（亮琥珀光点 + 双层呼吸波纹）
+   ========================================================================== */
+@keyframes beacon-glow {
+  0%, 100% {
+    transform: scale(0.92);
+    box-shadow:
+      0 0 0 2px rgba(255, 166, 48, 0.3),
+      0 0 10px 2px rgba(255, 118, 26, 0.85),
+      0 0 22px 5px rgba(255, 166, 48, 0.45);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.18);
+    box-shadow:
+      0 0 0 4px rgba(255, 180, 64, 0.45),
+      0 0 16px 4px rgba(255, 102, 18, 0.98),
+      0 0 32px 10px rgba(255, 184, 66, 0.62);
+    filter: brightness(1.2);
+  }
+}
+
+@keyframes beacon-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+.beacon-dot {
+  position: relative;
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fffde6 0%, #ffc247 44%, #ff5e14 100%);
+  animation: beacon-glow 1.3s ease-in-out infinite;
+}
+.beacon-dot::before,
+.beacon-dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 140, 36, 0.86);
+  pointer-events: none;
+  animation: beacon-ripple 1.75s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.beacon-dot::after {
+  animation-delay: 0.88s;
+}
+.beacon-dot--sm {
+  width: 9px;
+  height: 9px;
+}
+.beacon-dot--xs {
+  width: 7px;
+  height: 7px;
+}
+
+/* 顶部全局教师闪光提醒条 */
+.teacher-beacon {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 7px 4px 12px;
+  border-radius: 999px;
+  background: var(--beacon-bg);
+  border: 1px solid var(--beacon-border);
+  box-shadow: 0 4px 16px rgba(249, 115, 22, 0.16);
+}
+.beacon-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.topbar .beacon-link {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.12);
+  color: var(--beacon-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.topbar .beacon-link:hover:not(:disabled) {
+  background: rgba(249, 115, 22, 0.22);
+}
+.topbar .beacon-dismiss {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #a65c26;
+  font-size: 12px;
+}
+.topbar .beacon-dismiss:hover:not(:disabled) {
+  background: rgba(166, 92, 38, 0.12);
+}
+
+/* 浅色面板提醒标签（讨论区） */
+.panel.has-beacon {
+  border-color: var(--beacon-border);
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.1);
+}
+.panel-title-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.beacon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--beacon-border);
+  background: var(--beacon-bg);
+  color: var(--beacon-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.beacon-chip:hover:not(:disabled) {
+  background: #ffeed6;
+}
+.chat.is-unread {
+  cursor: pointer;
+}
+.chat.is-unread p {
+  background: #fff7eb;
+  border: 1px solid #f4cf99;
+}
+.chat-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.room-side .chat-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: flex-end;
+  gap: 8px;
+}
+.chat-form textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  max-height: 128px;
+  padding: 8px 11px;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+  border: 1px solid rgba(22, 36, 31, 0.16);
+  border-radius: 8px;
+  background: #fcfcf9;
+  color: var(--ink);
+  box-sizing: border-box;
+}
+.chat-form textarea:focus {
+  outline: none;
+  background: #fff;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(47, 106, 87, 0.14);
+}
+.room-side .chat-form button {
+  height: 40px;
+  padding: 0 14px;
+}
+
+/* 题目栏小光点 */
+.rail-beacon-dot {
+  margin-left: 7px;
+  vertical-align: middle;
+}
+
+/* 深绿黑板上的专属闪光提醒（课堂板书 & 讲座大屏 & 全屏投屏均清晰可见） */
+.board-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.board-beacon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 198, 92, 0.6);
+  background: rgba(255, 152, 46, 0.18);
+  color: #ffe7b3;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(255, 140, 36, 0.22);
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.board-beacon-pill:hover:not(:disabled) {
+  background: rgba(255, 152, 46, 0.3);
+  border-color: rgba(255, 212, 122, 0.85);
+}
+.board-inline-dot {
+  margin-right: 10px;
+  vertical-align: 2px;
+}
+.board-new-tag {
+  color: #ffc86b;
+  font-weight: 600;
+}
+.board-footer-unread {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffd584;
+  font-weight: 600;
+}
+
+/* 黑板未读回答 & 讲座未读提问高亮 */
+.teacher-wall .answer.is-unread {
+  border-left: 3px solid #ffa73b;
+  padding-left: 12px;
+  background: rgba(255, 178, 72, 0.08);
+  border-radius: 0 8px 8px 0;
+  cursor: pointer;
+}
+.lecture-ranking li.is-unread {
+  background: rgba(255, 178, 72, 0.09);
+  border-radius: 10px;
+  padding-inline: 12px;
+  margin-inline: -12px;
+  cursor: pointer;
+}
+.chalkboard:fullscreen .board-beacon-pill {
+  font-size: var(--projection-detail);
+  padding: 8px 18px;
+}
+.chalkboard:fullscreen .beacon-dot {
+  width: 14px;
+  height: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon-dot::before,
+  .beacon-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   讨论区「教师」身份徽章与柔和青绿气泡
+   ========================================================================== */
+.teacher-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+.chat.is-teacher .chat-author {
+  color: var(--green);
+}
+.chat.is-teacher p {
+  background: #eaf3ee;
+  border: 1px solid rgba(47, 106, 87, 0.22);
+  color: var(--ink);
+}
+
+/* ==========================================================================
+   黑板质感胶囊弹幕系统（Danmaku Redesign）
+   ========================================================================== */
+.danmaku-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 10px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(12, 31, 26, 0.42);
+  border: 1px solid rgba(243, 239, 226, 0.12);
+}
+.danmaku-play-btn,
+.danmaku-settings-btn {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 239, 226, 0.22);
+  background: rgba(243, 239, 226, 0.08);
+  color: var(--chalk);
+  font-size: 13px;
+  font-weight: 500;
+}
+.danmaku-play-btn:hover:not(:disabled),
+.danmaku-settings-btn:hover:not(:disabled) {
+  background: rgba(243, 239, 226, 0.18);
+  border-color: rgba(242, 217, 141, 0.5);
+}
+.danmaku-settings-btn {
+  margin-left: auto;
+}
+.danmaku-bar .danmaku-modes {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(8, 22, 18, 0.45);
+}
+.danmaku-bar .danmaku-modes button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(243, 239, 226, 0.78);
+  font-size: 12.5px;
+}
+.danmaku-bar .danmaku-modes button[aria-pressed="true"] {
+  background: var(--chalk);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.danmaku-drawer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(12, 31, 26, 0.58);
+  border: 1px solid rgba(243, 239, 226, 0.14);
+  color: var(--chalk);
+  font-size: 13px;
+}
+.danmaku-drawer label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.danmaku-drawer input[type="range"] {
+  width: 82px;
+  accent-color: var(--yellow);
+}
+.danmaku-drawer output {
+  min-width: 38px;
+  color: var(--yellow);
+  font-variant-numeric: tabular-nums;
+}
+.danmaku-drawer .danmaku-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.danmaku-drawer .color-swatch {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+.danmaku-drawer .color-swatch[aria-pressed="true"] {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px var(--yellow);
+}
+.danmaku-drawer input[type="color"] {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wall .wall-stream.danmaku-stage {
+  position: relative;
+  height: 268px;
+  overflow: hidden;
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 239, 226, 0.16);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(242, 217, 141, 0.07), transparent 65%),
+    repeating-linear-gradient(
+      180deg,
+      transparent,
+      transparent 58px,
+      rgba(243, 239, 226, 0.035) 58px,
+      rgba(243, 239, 226, 0.035) 59px
+    ),
+    rgba(10, 27, 22, 0.56);
+  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.2);
+}
+.wall .wall-stream.danmaku-stage.scroll {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+.danmaku-status-pill {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  z-index: 3;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(12, 31, 26, 0.72);
+  border: 1px solid rgba(243, 239, 226, 0.14);
+  color: rgba(243, 239, 226, 0.72);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.danmaku-capsule {
+  position: absolute;
+  left: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(86%, 680px);
+  padding: 7px 16px 7px 9px;
+  border-radius: 999px;
+  background: rgba(18, 45, 38, 0.82);
+  border: 1px solid rgba(243, 239, 226, 0.18);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(8px);
+  opacity: var(--text-opacity, 0.92);
+  white-space: nowrap;
+  animation: wall-cross var(--duration, 14s) linear infinite;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+.danmaku-capsule.is-unread {
+  border-color: rgba(255, 184, 77, 0.72);
+  background: rgba(46, 36, 18, 0.84);
+  cursor: pointer;
+}
+.danmaku-capsule.is-scored {
+  border-color: rgba(242, 217, 141, 0.55);
+}
+.danmaku-stage.paused .danmaku-capsule,
+.danmaku-stage:hover .danmaku-capsule {
+  animation-play-state: paused;
+}
+.danmaku-capsule:hover {
+  z-index: 4;
+  border-color: var(--yellow);
+  background: rgba(23, 56, 47, 0.96);
+  opacity: 1;
+}
+.danmaku-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(242, 217, 141, 0.18);
+  border: 1px solid rgba(242, 217, 141, 0.45);
+  color: var(--yellow);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.danmaku-author {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--yellow);
+  flex-shrink: 0;
+}
+.danmaku-text {
+  font-family: var(--chalk-font);
+  font-size: var(--text-size, 20px);
+  line-height: 1.35;
+  color: var(--text-color, var(--chalk));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.danmaku-score {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(242, 217, 141, 0.2);
+  border: 1px solid rgba(242, 217, 141, 0.55);
+  color: var(--yellow);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.danmaku-stage.top,
+.danmaku-stage.bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 38px;
+}
+.danmaku-stage.bottom {
+  justify-content: flex-end;
+  padding-top: 16px;
+  padding-bottom: 18px;
+}
+.danmaku-stage.top .danmaku-capsule,
+.danmaku-stage.bottom .danmaku-capsule {
+  position: static;
+  animation: none;
+  max-width: 96%;
+}
+.danmaku-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: rgba(243, 239, 226, 0.55);
+  font-size: 14px;
+}
+
+.chalkboard:fullscreen .danmaku-bar,
+.chalkboard:fullscreen .danmaku-drawer {
+  display: none;
+}
+.chalkboard:fullscreen .wall-stream.danmaku-stage {
+  height: clamp(14rem, 58dvh, 70rem);
+}
+.chalkboard:fullscreen .danmaku-text {
+  font-size: max(var(--text-size, 20px), var(--projection-body));
+}
+.chalkboard:fullscreen .danmaku-capsule {
+  padding: 10px 22px 10px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .danmaku-capsule {
+    animation: none;
+    position: static;
+    margin-bottom: 8px;
+  }
+}

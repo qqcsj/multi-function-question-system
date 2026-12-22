@@ -1,76 +1,103 @@
 # 多功能问答互动系统
 
-面向课堂问答、讲座提问和小组讨论的互动系统。`backend-b` 分支将投票、评分、数据导出和 AI 任务接入现有前端，并整合 `main` 的业务修复与成绩页面，可直接从页面完成操作。
+面向课堂问答、讲座提问和小组讨论。该版本整合了黑板风课堂与讲座前端（`feat/frontend-a-classroom-lecture@8c8c94e`）、Java 业务后端和 AI v4 多模态服务。Java 同时提供页面和业务接口，Python 单独提供 AI 服务。
 
-浏览器通过 Java 服务访问页面和业务接口；Java 负责身份校验、数据保存与任务调度，并调用 Python 提供的 AI 能力。
+## 功能
 
-## 功能范围
+- **课堂与讲座**：教师发布题目，学生用房号加入并参与问答。课堂支持关键词和观点归纳，讲座支持提问汇总和词云。
+- **房间资料与答疑**：房主可导入 TXT、PDF、PPTX、PNG、JPEG 和 WebP。图片、扫描页和图表可识别并入库。成员可检索资料、查看识别结果，或发起附来源和页码的普通或流式答疑。
+- **活动总结和提交检测**：房主可按时间范围总结问题、回答和评论。系统自动检测提交内容，并按规则放行、遮罩或拦截。
+- **评分、投票与导出**：支持逐条或批量加分、改分、删除评分，导出本节课和整学期 Excel，导出历史消息，以及小组多选投票和实时排行。整学期成绩按课程班 ID 汇总。
 
-- 小组多选投票、取消选择、截止时间和实时排行。
-- 评分记录查询、改分、删除及批量加分。
-- 本节课逐题成绩、整学期逐课成绩 Excel，均附评分明细；保留累计 CSV。
-- 按房间与时间范围导出历史消息。
-- 持久化 AI 任务、状态查询、失败历史、重试及重启恢复。
-- 房间自动到期与旧数据逻辑归档，归档后仍可查询和导出。
-- 已提交回答恢复、投票同步、异步下载认证等回归修复。
+## 环境
 
-## 项目结构
+- JDK 25、Python 3.11 或更高版本。源码构建使用仓库中的 Gradle Wrapper。
+- 导入含图表或图片的 PPTX 需要 LibreOffice，确保启动 Python 的终端能找到 `soffice`。首次安装 Python 依赖或构建源码需要联网。
+- 本地演示使用回环地址 `127.0.0.1`，首次启动后在页面注册教师和学生账号。房间和业务数据由本机创建。
 
-```text
-frontend-a/      已接入真实接口的互动前端
-backend-java/    Spring Boot、JWT、H2、WebSocket、Excel 导出
-python/          FastAPI AI 服务
-```
+## 1. 配置并启动 Python
 
-## 本地启动
-
-需要 JDK 25、Python 3.11 或以上。首次构建及安装依赖需要网络。以下命令在仓库根目录执行。
-
-先在一个终端启动 Python（macOS / Linux）：
+macOS / Linux。从仓库或解压后的根目录开始。
 
 ```sh
-python3 -m venv ../question-system-ai-env
-../question-system-ai-env/bin/python -m pip install -r python/requirements.txt
 cd python
-../../question-system-ai-env/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Windows 可用 `py -m venv ..\question-system-ai-env` 创建环境，安装依赖后在 `python/` 中用 `..\..\question-system-ai-env\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000` 启动。
+Windows PowerShell 可用 `py -m venv .venv`、`.\.venv\Scripts\python.exe -m pip install -r requirements.txt` 和 `Copy-Item .env.example .env`。
 
-再开一个终端启动 Java：
+使用本版本已验证的魔搭模型时，在 `python/.env` 中修改以下配置。将两处模型密钥替换为你自己的魔搭访问令牌。内部服务密钥自行生成，至少 32 字符，可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成。
+
+```dotenv
+LLM_API_KEY=填写魔搭访问令牌
+LLM_BASE_URL=https://api-inference.modelscope.cn/v1
+LLM_MODEL=Qwen/Qwen3.8-27B
+VISION_API_KEY=填写同一个魔搭访问令牌
+VISION_BASE_URL=https://api-inference.modelscope.cn/v1
+VISION_MODEL=Qwen/Qwen3.8-27B
+SERVICE_API_KEY=填写自生成的内部服务密钥
+```
+
+也可配置兼容 Chat Completions 的其他模型。视觉模型须支持 `image_url`。文本和视觉模型配置、用量与文件限制见 [AI v4 接入说明](backend-java/AI_V4_INTEGRATION.md)。模型密钥仅在本地 `.env` 中配置。
+
+在 `python/` 下启动服务：
+
+```sh
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+```
+
+Windows 使用 `.\.venv\Scripts\python.exe` 运行同一命令。可访问 [Python 健康检查](http://127.0.0.1:8000/api/v1/health)，确认 `llm_configured` 与 `vision_configured` 为 `true`。
+
+## 2. 启动 Java 和前端
+
+打开第二个终端，设置 Java 内部服务密钥，与 Python 的 `SERVICE_API_KEY` 一致。
+
+```sh
+export AI_SERVICE_API_KEY='填写与 Python 相同的内部服务密钥'
+```
+
+Windows PowerShell 使用 `$env:AI_SERVICE_API_KEY = '填写与 Python 相同的内部服务密钥'`。如果 Python 使用其他地址，可设置 `AI_SERVICE_BASE_URL`。
+
+**使用分发包**。从解压后的根目录启动，前端已包含在 JAR 中。
+
+```sh
+java -jar question-system.jar --server.address=127.0.0.1 --server.port=8081
+```
+
+**从源码运行**。从仓库根目录执行，不需要另启前端服务器。
 
 ```sh
 cd backend-java
 ./gradlew bootRun --args="--server.address=127.0.0.1 --server.port=8081"
 ```
 
-Windows 将 `./gradlew` 替换为 `.\gradlew.bat`。打开 `http://127.0.0.1:8081/` 注册账号，选择教师或学生身份。可用普通窗口和无痕窗口分别登录两个角色。
+Windows 将 `./gradlew` 改为 `.\gradlew.bat`。打开 [系统首页](http://127.0.0.1:8081/)；可以用普通窗口登录教师，用无痕窗口登录学生。这里的启动方式用于本机。部署到共享环境时须独立配置 `APP_JWT_SECRET`、内部服务密钥和持久化目录。
 
-Java 构建时自动包含 `frontend-a/`，不需要单独启动前端服务器或手动复制页面。默认本地数据库位于 `backend-java/data/`，不会随源码交付；演示账号和房间需在各自电脑创建。
+## 3. 体验 AI 助教
 
-Python 的模型配置参见 [Python 说明](python/README.md) 和 `python/.env.example`。未配置真实模型时，关键词可正常提取，观点归纳和提问合并使用降级逻辑；已验证任务流程不等于验证了真实模型效果。
+1. 教师创建课堂并发布题目，学生加入后提交回答。教师打开右下角 **AI 助教**，运行 **课堂关键词** 和 **观点归纳**。
+2. 讲座中提交相似问题，再用 **提问汇总** 查看合并结果。
+3. 房主从 **AI 工具 → 房间资料 → 导入文件或图片** 上传带图表的 PPTX，选择 **自动识别（推荐）**。
+4. 识别完成后查看图表元素，再从 **资料答疑** 提问。默认按房间资料作答，可以查看引用文件和页码。
+5. 房主从 **AI 工具 → 活动总结** 选择时间范围，核对互动数量和总结引用的记录。
 
-## 从页面体验
-
-1. 教师创建课堂并发布题目，学生通过六位房号加入并作答。
-2. 教师打开“课堂成绩”，可逐条或批量加分，也可修改、删除评分记录。
-3. 选择“导出本节课 Excel”查看逐题得分，或选择“导出整学期 Excel”查看同一课程班下各次课堂的累计情况；两个文件都附有评分明细。
-4. 在小组房间中创建投票，成员可多选、修改或取消选择，页面同步显示排行。
-5. 房主可在“到期与历史导出”中设置自动结束时间，并按时间范围下载历史消息。
-
-创建同一学期的多次课堂时，应填写相同的课程班 ID；不同学期使用不同 ID。未关联课程班的独立房间使用本节课导出。未作答和未评分分别显示，成绩合计只统计已记录加分。
-
-## 验证与说明
+## 构建与回归
 
 ```sh
 cd backend-java
 ./gradlew spotlessCheck test bootJar
 ```
 
-本次完成 40 项 Java 自动化测试，包含真实 HTTP 下载、权限、并发、导出内容、归档及 AI 容错。浏览器回归验证了师生作答、评分、两种 Excel 导出、历史下载、投票、手机布局、房间到期与真实 Python 服务中断后的重试恢复。可重复执行的边界脚本为 `tests/backend-b-browser-regression.cjs`，需安装 Playwright 和 Chrome，可通过 `PLAYWRIGHT_MODULE`、`CHROME_PATH`、`CLASSROOM_URL` 指定本机环境。
+Spring Boot JAR 在 `backend-java/build/libs/`。分发包包含可启动的 JAR、Python 源码及服务配置样例。
 
-接口、任务分工映射及参数见 [后端 B 交付说明](backend-java/README.md)。整学期按同一课程班 ID 汇总，不同学期应使用不同 ID；每个课堂房间计为一次课。
+从仓库根目录执行以下测试。浏览器联调脚本需 Chrome 和 Playwright，并通过参数传入它们的位置。
 
-本地整合已纳入 `main@0a00ef1`，包含主分支已经合入的消息处理修复和成绩总览页面。前端沿用 `main` 的导航、布局及组件，补回 backend-b 的业务入口；新的 UI 设计和后续布局调整由前端分支继续维护。`ai_service_v3` 尚未合入，后续整合仍需核对 AI 接口。
+```sh
+(cd python && .venv/bin/python -m pytest -q)
+node --test tests/ai-v3-stream.test.cjs
+python tests/run-ai-v3-integration.py --multimodal --java /path/to/java --node /path/to/node --chrome /path/to/chrome --playwright-module /path/to/playwright
+```
 
-历史测试说明 [TESTING.md](TESTING.md) 中引用的旧 Windows 脚本属于早期流程，本分支请使用上述启动与验证命令。整合回归脚本为 `tests/backend-b-integration-flow.cjs`，与边界回归脚本共用 Playwright、Chrome 和地址环境变量。
+浏览器回归覆盖资料导入和房间隔离、流式答疑、活动任务恢复、评分修改和删除、两个 Excel 导出和手机布局。联调脚本使用本地模拟模型。魔搭真实验收另验证了观点归纳、提问汇总、活动总结、词云解读、语义审核、图片和扫描 PDF/PPTX 入库，以及带来源的答疑。结果和验证范围见 [AI v4 接入说明](backend-java/AI_V4_INTEGRATION.md)。

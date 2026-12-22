@@ -25,25 +25,25 @@ public class AiController {
   }
 
   @PostMapping("/sensitive/check")
-  public ResponseEntity<String> checkSensitive(@RequestBody byte[] json) {
-    return client.post("api/v1/sensitive/check", json);
+  public ResponseEntity<String> checkSensitive(@RequestBody byte[] json, Authentication auth) {
+    return client.post("api/v1/sensitive/check", json, "user:" + auth.getName());
   }
 
   @PostMapping("/viewpoints/summarize")
   public ResponseEntity<String> summarizeViewpoints(@RequestBody byte[] json, Authentication auth) {
     requireTeacher(auth);
-    return client.post("api/v1/viewpoints/summarize", json);
+    return client.post("api/v1/viewpoints/summarize", json, "user:" + auth.getName());
   }
 
   @PostMapping("/questions/merge")
   public ResponseEntity<String> mergeQuestions(@RequestBody byte[] json, Authentication auth) {
     requireTeacher(auth);
-    return client.post("api/v1/questions/merge", json);
+    return client.post("api/v1/questions/merge", json, "user:" + auth.getName());
   }
 
   @PostMapping("/wordcloud/extract")
-  public ResponseEntity<String> extractWordcloud(@RequestBody byte[] json) {
-    return client.post("api/v1/wordcloud/extract", json);
+  public ResponseEntity<String> extractWordcloud(@RequestBody byte[] json, Authentication auth) {
+    return client.post("api/v1/wordcloud/extract", json, "user:" + auth.getName());
   }
 
   private static void requireTeacher(Authentication auth) {

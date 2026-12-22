@@ -1,6 +1,6 @@
 # 多功能问答互动系统 · AI 服务 v2
 
-面向课堂、讲座和讨论活动的 Python AI 服务。沿用 `app/`、`app/services/`、`tests/`、`data/` 和 `docs/` 目录，通过 Java 后端接入业务系统。兼容纯文本大模型，不依赖多模态能力。
+面向课堂、讲座和讨论活动的 Python AI 服务。通过 Java 后端接入业务系统。问答使用文本大模型；文档视觉内容入库可另外配置多模态模型。
 
 ## 已实现功能
 
@@ -14,7 +14,7 @@
 - 观点和问题来源追溯、问题类别与优先级、可选语义审核和主题解读
 - `POST /api/v1/qa/answer`：独立问题答疑，支持参考文本、知识库检索和来源校验
 - `POST /api/v1/qa/stream`：SSE 流式答疑，最终结果完成引用校验后确认
-- `/api/v1/knowledge/*`：资料导入、更新、删除、检索和范围内审计
+- `/api/v1/knowledge/*`：资料导入、更新、删除、检索和范围内审计；支持扫描 PDF、图片和 PPTX 视觉内容识别
 - `POST /api/v1/activities/analyze`：活动总结、主要观点、争议、待回应问题及阶段洞察
 - `POST /api/v1/activities/jobs`、`GET /api/v1/jobs/{id}`：后台分析与任务状态
 - 服务鉴权、范围隔离、请求限制、隐私脱敏、连接池、并发控制、缓存与故障熔断
@@ -56,6 +56,17 @@ LLM_MODEL=
 ```
 
 项目不会把 API Key 写入源代码。`.env` 已被 `.gitignore` 忽略。
+
+扫描页、图表及图片入库时，还需配置支持 Chat Completions `image_url` 输入的视觉模型：
+
+```dotenv
+VISION_API_KEY=
+VISION_BASE_URL=
+VISION_MODEL=
+VISION_MAX_PAGES=40
+```
+
+视觉识别默认只发送含图片/矢量图形的 PDF 页面和带图片/图形的 PPTX 幻灯片。PPTX 的视觉页需要部署机安装 `soffice`（LibreOffice）；纯文本 PPTX 不需要。文件识别过程中页面图片会发送到配置的视觉模型服务，请确认服务商的数据处理约定。没有配置视觉模型时，纯文本文件仍可导入，需要视觉处理的任务返回 `vision_not_configured`，不会悄悄漏掉视觉内容。
 
 如果暂时不填写，健康检查、本地敏感词、词云、资料管理和检索仍然可用；观点归纳及问题合并返回本地降级结果，标记 `degraded=true`。需要模型的答疑、活动分析会明确报错；严格资料答疑无匹配资料时直接拒答。
 
@@ -129,5 +140,5 @@ http://ai-service:8000
 
 修改这些文件后需要重启服务。
 
-资料支持 UTF-8 TXT、文字型 PDF、文字型 PPTX；PPTX 表格可提取。图片、复杂图表、公式、动画、视频及讲者备注不保证理解，解析时返回警告；纯扫描资料无可用文本时失败。OCR 和多模态解析是后续可选能力。
+资料支持 UTF-8 TXT、PDF、PPTX 和 PNG/JPEG/WebP。`recognition_mode=auto` 按页选择视觉处理，`text_only` 只提取原生文字，`vision` 对全部页面进行视觉识别（不适用于 TXT）。图片和扫描资料需要配置视觉模型；PPTX 视觉页还需要 LibreOffice。只保存识别文字和结构化视觉元素，不持久化原图；不支持音视频理解，复杂图表与公式的准确性仍需核对。
 
