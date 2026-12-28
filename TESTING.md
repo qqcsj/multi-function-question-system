@@ -48,6 +48,14 @@ Set-Location $projectRoot
 
 ## 4. 运行测试
 
+**单独验证 AI 流式响应**时，在仓库根目录用 Node.js 运行以下命令，无需启动后端服务。
+
+```powershell
+node --test tests/ai-v3-stream.test.cjs
+```
+
+测试覆盖多行消息解析、累计数据恰好达到 2 MiB 和超出 1 字节时的处理，以及回调抛出异常后能否取消读取并释放锁。所有用例通过时，终端汇总显示 `fail 0`，进程退出码为 `0`。
+
 **完整联调**在仓库根目录执行：
 
 ```powershell
