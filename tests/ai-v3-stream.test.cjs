@@ -41,3 +41,43 @@ test('server error remains distinct from a completed answer', async () => {
     (event, data) => { events.push(event); if (event === 'error') assert.equal(data.discard_partial, true); });
   assert.deepEqual(events, ['delta', 'error']);
 });
+
+test('忽略心跳并将多行数据合并为默认消息', async () => {
+  const events = [];
+  await read(response(': ping\n\ndata: {"text":\ndata: "课堂"}\n\n', 3),
+    (event, data) => events.push([event, data.text]));
+  assert.deepEqual(events, [['message', '课堂']]);
+});
+
+const limit = 2 * 1024 * 1024;
+function sizedStream(size) {
+  const frame = 'data: {"text":"答"}\n\n';
+  const padding = size - Buffer.byteLength(frame) - 3;
+  return response(':' + ' '.repeat(padding) + '\n\n' + frame, 128 * 1024);
+}
+
+test('累计恰好 2 MiB 时保留最后一条中文消息', async () => {
+  const messages = [];
+  await read(sizedStream(limit), (_, data) => messages.push(data.text));
+  assert.deepEqual(messages, ['答']);
+});
+
+test('累计超出 1 字节时拒绝最后一帧并释放读取锁', async () => {
+  const stream = sizedStream(limit + 1);
+  const events = [];
+  await assert.rejects(read(stream, event => events.push(event)), /超出长度限制/);
+  assert.deepEqual(events, []);
+  assert.equal(stream.body.locked, false);
+});
+
+test('回调异常时取消上游并释放读取锁', async () => {
+  let cancelled = false;
+  const stream = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('data: {}\n\n')); },
+    cancel() { cancelled = true; }
+  }));
+  const error = new Error('渲染失败');
+  await assert.rejects(read(stream, () => { throw error; }), err => err === error);
+  assert.equal(cancelled, true);
+  assert.equal(stream.body.locked, false);
+});
