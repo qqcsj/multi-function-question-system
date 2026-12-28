@@ -80,10 +80,12 @@ def _pptx_visual_flags(content: bytes) -> list[bool]:
     from pptx import Presentation
     from pptx.enum.shapes import MSO_SHAPE_TYPE
 
+    graphic_frame = getattr(MSO_SHAPE_TYPE, "GRAPHIC_FRAME", None)
+
     def visual(shapes):
         return any(shape.has_chart or shape.shape_type in {
                        MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.LINE,
-                   } or (shape.shape_type == MSO_SHAPE_TYPE.GRAPHIC_FRAME and not shape.has_table) or
+                   } or (graphic_frame is not None and shape.shape_type == graphic_frame and not shape.has_table) or
                    (hasattr(shape, "shapes") and visual(shape.shapes))
                    for shape in shapes)
 
